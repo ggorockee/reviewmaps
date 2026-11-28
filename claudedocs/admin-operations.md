@@ -22,6 +22,7 @@
 | 사용자 | 검색, 상세(SNS·키워드·기기), 비활성, 삭제 | 삭제는 이메일을 다시 입력해야 함. 앱 회원 탈퇴와 같은 처리(키워드·알림·기기·SNS 함께 삭제), 되돌릴 수 없음 |
 | 키워드·키워드 알림 | 켜기/끄기, 삭제, 오래된 알림 일괄 정리 | 일괄 정리는 대상 건수를 먼저 확인. 알림 삭제는 soft delete(DB에는 남음) |
 | 캠페인 | 검색·필터, 프로모션 단계(0~10), 앱에서 숨기기/복구 | 내용 수정은 다음 수집 때 덮어써져서 제공하지 않음 |
+| 여행 상세(요일) | 상세 수집 상태, 보관 상세·앱 연결 건수, 상세·요일 조회(필터·검색), **요일 숨기기·직접 입력·되돌리기**, 상세 다시 받기 | 수정은 저장 즉시 앱에 반영되고 이후 수집에서도 유지. 다시 받기는 다음 00:00 상세 수집에서 실행. 요일 표시는 앱 2.2.3부터 |
 | 카테고리 | 추가·이름 변경·순서·삭제 | 캠페인이나 매핑에서 쓰는 카테고리는 삭제 불가 |
 | 카테고리 매핑 | 수집 원본 카테고리를 앱 카테고리에 연결 (사용량 순, 추천 미리 선택). 신뢰도 슬라이더(30~100%, 5% 단위, 기본 80%)로 기준을 정해 "N% 이상 선택", 표 머리 칸 체크박스로 이 페이지 전체 선택·해제, "선택 해제". 기준 이상 추천은 초록 배지 | 다음 수집(매일 00:05, 02:00, 피클리 02:30)부터 반영 |
 | 설정·앱 버전 | 키워드 최대 개수(1~100), 알림 보관 일수(1~365) 변경 | 앱 버전·광고·요청 제한은 읽기 전용 (앱 2.2.0부터 Firebase Remote Config로 관리) |
@@ -59,6 +60,20 @@
 | 관리자 API 끄기 | 서버 configMap에서 `ADMIN_ORIGIN` 제거 → 재시작 (`/admin/v1` 자체가 등록되지 않음) |
 | 되돌리기 (Django로) | infra #1227 revert → ArgoCD 동기화. Service 포트(8000)가 같아 VirtualService 변경 없음. `ADMIN_AUTO_DEPLOY`도 false로 |
 
+## 4-1. 여행 상세(이용 요일) 관리 (2026-11-29 추가, 개발자 요청 "어드민에서 왠만한 건 해결")
+
+| 항목 | 내용 |
+|------|------|
+| 저장 | `campaign_stay_override`(관리자 수정: platform, content_link, mode hide/manual, 요일, 메모, 계정). 수집이 campaign 행을 다시 넣어도 go-scraper가 저장·상세 저장·맞추기 뒤에 덮어씀 |
+| 숨기기 방식 | 7일 전부(`월 / 화 / … / 일`)를 저장. 앱은 7일 전부면 표시하지 않고, 값이 있으므로 제공 내역 글도 해석하지 않음 → 앱 업데이트 없이 잘못된 표시를 지움 (2.2.3 이상) |
+| 직접 입력 | 가능 요일(월~일), 불가 요일(월~일·공휴일). 같은 요일을 양쪽에 둘 수 없고 7일 전부 가능만은 저장 불가(숨기기 사용) |
+| 되돌리기 | "수집한 값 그대로" 저장 → 보관 상세 값으로 복원, 상세가 없으면 비움 |
+| 다시 받기 | `campaign_stay_detail.refetch_requested_at` 기록 → 다음 상세 수집에서 14일 제한 없이 먼저 받음 (모집이 끝나 목록에서 빠진 공고는 받지 못함) |
+| 대상 제한 | 원본 링크(content_link)가 없는 공고는 수정 불가. 같은 링크를 쓰는 행에는 함께 적용 |
+| 수집 상태 | 서버가 Prometheus(`PROMETHEUS_URL`)에서 읽기만 함. 못 읽으면 화면에 이유를 표시 |
+| 여기서 못 하는 것 | 리뷰노트 세션 갱신(2026-11-27 결정: 노트북), 상세 수집 즉시 실행(클러스터 권한이 필요해 넣지 않음) |
+| 배포 순서 | `server/migrations/add_stay_override.sql` 적용(운영 DB 쓰기, 개발자 승인) → 서버·go-scraper·화면 배포 |
+
 ## 5. 모니터링
 
 | 대상 | 위치 |
@@ -71,6 +86,7 @@
 | ReviewmapsAdminLoginFailures | 로그인 실패·거부 10분 10회 초과 | WARN |
 | ReviewmapsAdminUnauthorizedLogin | 허용 목록 밖 Google 계정 로그인 시도 | INFO |
 | ReviewmapsCategoryUnmappedBacklog | 미매핑 원본 카테고리 50개 이상 7일 | INFO |
+| ReviewmapsStayOverrideNotApplied | 관리자 요일 수정이 앱 데이터에 1시간 넘게 반영되지 않음 | WARN |
 
 | 지표 | 뜻 |
 |---|---|
@@ -78,6 +94,7 @@
 | `reviewmaps_admin_changes_total{entity,action}` | 관리자 변경 수 |
 | `reviewmaps_admin_sessions_active` | 유효한 세션 수 |
 | `reviewmaps_raw_categories_unmapped` | 미매핑 원본 카테고리 수 (5분마다 DB 조회) |
+| `reviewmaps_stay_overrides`, `reviewmaps_stay_overrides_not_applied` | 관리자 요일 수정 수, 반영되지 않은 campaign 행 수 |
 | `reviewmaps_campaigns_uncategorized_ratio{source}` | 카테고리 없는 활성 캠페인 비율 (source="전체" 포함) |
 
 ## 6. 카테고리 매핑

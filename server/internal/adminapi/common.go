@@ -17,7 +17,8 @@ import (
 )
 
 type handlers struct {
-	db *database.DB
+	db      *database.DB
+	stayRun StayRunReader
 }
 
 // page 목록 응답 공통 형식.

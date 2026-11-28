@@ -125,6 +125,7 @@ func main() {
 
 	// 카테고리 매핑 상태 지표 (미매핑 원본 수, 카테고리 없는 캠페인 비율)
 	prometheus.MustRegister(adminapi.NewCategoryCollector(db.DB))
+	prometheus.MustRegister(adminapi.NewStayOverrideCollector(db.DB))
 
 	// Admin console API (/admin/v1) - ADMIN_ORIGIN이 있을 때만
 	mountAdmin(ctx, app, db, cfg)
@@ -232,6 +233,9 @@ func mountAdmin(ctx context.Context, app *fiber.App, db *database.DB, cfg *confi
 	opt.Password = pw
 	if cfg.ServerEnv == "local" && cfg.AdminDevEmail != "" {
 		opt.DevEmail = cfg.AdminDevEmail
+	}
+	if cfg.PrometheusURL != "" {
+		opt.StayRun = &adminapi.PrometheusStayRun{URL: cfg.PrometheusURL}
 	}
 	adminapi.Mount(app, opt)
 	log.Printf("Admin API mounted at %s (origin %s, %d admins, google=%t, password=%t)",

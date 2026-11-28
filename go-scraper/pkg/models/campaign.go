@@ -49,6 +49,8 @@ type StayDetail struct {
 	SameDayVisit      *bool
 	ReservationNotice *string
 	FetchedAt         time.Time
+	// RefetchRequestedAt 관리자가 다시 받기를 요청한 시각 (FetchedAt 보다 뒤면 다시 받음)
+	RefetchRequestedAt *time.Time
 }
 
 // Apply 캠페인에 상세 이용 조건을 채운다.

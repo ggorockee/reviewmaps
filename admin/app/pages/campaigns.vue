@@ -258,6 +258,13 @@ const columns = [
             </div>
           </UFormField>
           <UButton
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-calendar-days"
+            label="이용 요일 관리"
+            :to="{ path: '/stay', query: { id: selected.id } }"
+          />
+          <UButton
             v-if="!selected.deleted_at"
             color="error"
             variant="outline"

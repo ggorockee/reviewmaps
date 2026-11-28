@@ -62,6 +62,7 @@ type Config struct {
 	AdminLoginID        string // 예비 아이디/비밀번호 로그인 (비우면 끔)
 	AdminPasswordHash   string // bcrypt
 	AdminDevEmail       string // 로컬 개발 전용 (SERVER_ENV=local일 때만 사용)
+	PrometheusURL       string // 관리자 화면의 상세 수집 상태 조회 (비우면 끔)
 }
 
 func Load() *Config {
@@ -117,6 +118,7 @@ func Load() *Config {
 		AdminLoginID:        getEnv("ADMIN_LOGIN_ID", ""),
 		AdminPasswordHash:   getEnv("ADMIN_PASSWORD_HASH", ""),
 		AdminDevEmail:       getEnv("ADMIN_DEV_EMAIL", ""),
+		PrometheusURL:       getEnv("PROMETHEUS_URL", ""),
 	}
 }
 

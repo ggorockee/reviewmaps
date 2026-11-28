@@ -100,7 +100,8 @@ func nextGap(remaining time.Duration, left int, minDelay time.Duration, rnd *ran
 	return gap
 }
 
-// pickTargets 보관 값이 없는 것 먼저, 그다음 오래된 순. refresh 안에 받은 것은 제외, 최대 max 건.
+// pickTargets 보관 값이 없는 것과 관리자가 다시 받기를 요청한 것 먼저, 그다음 오래된 순.
+// refresh 안에 받은 것은 (요청이 없으면) 제외, 최대 max 건.
 func pickTargets(all []detailTarget, stored map[string]models.StayDetail, now time.Time, refresh time.Duration, max int) (targets []detailTarget, fresh int) {
 	type cand struct {
 		t       detailTarget
@@ -110,7 +111,7 @@ func pickTargets(all []detailTarget, stored map[string]models.StayDetail, now ti
 	for _, t := range all {
 		d, ok := stored[t.Link]
 		switch {
-		case !ok:
+		case !ok, d.RefetchRequestedAt != nil && d.RefetchRequestedAt.After(d.FetchedAt):
 			cands = append(cands, cand{t: t})
 		case now.Sub(d.FetchedAt) >= refresh:
 			cands = append(cands, cand{t: t, fetched: d.FetchedAt})

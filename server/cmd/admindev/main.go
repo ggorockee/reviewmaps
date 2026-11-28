@@ -5,6 +5,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"log"
@@ -33,7 +34,8 @@ func main() {
 	if err := g.AutoMigrate(&models.User{}, &models.SocialAccount{}, &models.EmailVerification{}, &models.FCMDevice{},
 		&models.Category{}, &models.Campaign{}, &models.Keyword{}, &models.KeywordAlert{}, &models.RawCategory{},
 		&models.CategoryMapping{}, &models.AppSetting{}, &models.AppVersion{}, &models.AdConfig{},
-		&models.RateLimitConfig{}, &models.AdminSession{}, &models.AdminAuditLog{}); err != nil {
+		&models.RateLimitConfig{}, &models.AdminSession{}, &models.AdminAuditLog{},
+		&models.CampaignStayDetail{}, &models.CampaignStayOverride{}); err != nil {
 		log.Fatal(err)
 	}
 	g.Exec(`CREATE TABLE local_search_cache (title_hash text primary key, title text, category text)`)
@@ -47,6 +49,7 @@ func main() {
 		Sessions:  &admin.Sessions{DB: g, TTL: 12 * time.Hour},
 		Origin:    *origin,
 		DevEmail:  "dev@review-maps.local",
+		StayRun:   fakeStayRun{},
 	})
 	log.Printf("admindev: %s (UI origin %s)", *addr, *origin)
 	log.Fatal(app.Listen(*addr))
@@ -107,7 +110,51 @@ func seed(g *gorm.DB) {
 			g.Create(&models.KeywordAlert{KeywordID: kw.ID, CampaignID: &c.ID, MatchedField: "title", IsRead: i%2 == 0, CreatedAt: now.AddDate(0, 0, -i*10), UpdatedAt: now})
 		}
 	}
+	seedStay(g, cats, now)
 	g.Create(&models.AppSetting{Key: "keyword_limit", Value: []byte("10"), Description: ptr("사용자당 키워드 최대 개수"), IsActive: true, CreatedAt: now, UpdatedAt: now})
 	g.Create(&models.AppVersion{Platform: "ios", Version: "2.1.0", MinimumVersion: "2.0.0", IsActive: true})
 	g.Create(&models.AppVersion{Platform: "android", Version: "2.1.0", MinimumVersion: "2.0.0", IsActive: true})
+}
+
+// seedStay 여행 상세 화면의 예시: 상세 요일, 7일 전부, 요일 없음, 상세 없는 숙소.
+func seedStay(g *gorm.DB, cats []models.Category, now time.Time) {
+	lodging := models.Category{Name: "숙박", DisplayOrder: len(cats) + 1, CreatedAt: now}
+	g.Create(&lodging)
+	samples := []struct {
+		company, offer string
+		possible       *string
+		hasDetail      bool
+	}{
+		{"바다펜션", "오션뷰 1박 숙박권", ptr("월 / 화 / 수 / 목"), true},
+		{"숲속스테이", "독채 1박", ptr("월 / 화 / 수 / 목 / 금 / 토 / 일"), true},
+		{"호수글램핑", "글램핑 1박 (12월 5일 지정)", nil, true},
+		{"산마루펜션", "평일 1박(조식 일요일 제외)", nil, false},
+	}
+	for i, s := range samples {
+		link := fmt.Sprintf("https://example.com/campaigns/%d", 1000+i)
+		src := "리뷰노트"
+		c := models.Campaign{Platform: src, Source: &src, Company: s.company, Title: ptr("[숙박] " + s.company), Offer: s.offer,
+			CategoryID: &lodging.ID, ContentLink: &link, CreatedAt: now.Add(time.Duration(i) * time.Minute), UpdatedAt: now}
+		if s.hasDetail {
+			fetched := now.Add(-time.Duration(i+1) * time.Hour)
+			c.PossibleDays, c.DetailFetchedAt = s.possible, &fetched
+			c.PossibleTime, c.SameDayVisit = ptr("오후 3시 ~ 오전 11시"), ptr(false)
+			c.ReservationNotice = ptr("예약은 방문 3일 전까지 문자로 해 주세요.\n주말은 마감될 수 있습니다.")
+			g.Create(&models.CampaignStayDetail{Platform: src, ContentLink: link, PossibleDays: s.possible,
+				PossibleTime: c.PossibleTime, FetchedAt: fetched})
+		}
+		g.Create(&c)
+	}
+}
+
+// fakeStayRun 로컬 화면 확인용 수집 상태 (운영은 Prometheus).
+type fakeStayRun struct{}
+
+func (fakeStayRun) StayRun(context.Context) (*adminapi.StayRun, error) {
+	now := time.Now()
+	return &adminapi.StayRun{Running: true, ProgressTotal: ptr(int64(8)), ProgressDone: ptr(int64(2)),
+		ProgressErrors: ptr(int64(0)), NextRequestAt: ptr(now.Add(8 * time.Minute)), Target: ptr(int64(401)),
+		Fetched: ptr(int64(230)), Reused: ptr(int64(171)), Errors: ptr(int64(0)), Missing: ptr(int64(0)),
+		WithDays: ptr(int64(394)), SessionOK: ptr(true), SessionExpiresAt: ptr(now.Add(60 * time.Hour)),
+		Blocked: ptr(false)}, nil
 }

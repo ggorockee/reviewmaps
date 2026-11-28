@@ -1,10 +1,16 @@
 <script setup lang="ts">
-import type { CoverageRow, Summary } from '~/utils/types'
+import type { CoverageRow, StayStatus, Summary } from '~/utils/types'
 
 const { api } = useApi()
 const { data, error } = await useAsyncData('summary', () => api<Summary>('/admin/v1/summary'))
 const { data: cov } = await useAsyncData('coverage', () =>
   api<{ by_source: CoverageRow[], raw_categories_unmapped: number }>('/admin/v1/categories/coverage'))
+
+// 여행 상세는 따로 불러온다 (실패해도 대시보드의 다른 숫자는 보이게)
+const { data: stay } = await useAsyncData('stay-status', () => api<StayStatus>('/admin/v1/stay/status'))
+const stayProblems = computed(() => stay.value
+  ? stayWarnings(stay.value.run, stay.value.run_error, stay.value.counts.overrides_not_applied, new Date())
+  : [])
 
 const cards = computed(() => {
   const s = data.value
@@ -66,6 +72,38 @@ const cards = computed(() => {
         </UCard>
       </NuxtLink>
     </div>
+
+    <NuxtLink
+      v-if="stay"
+      to="/stay"
+      class="mt-4 block"
+    >
+      <UCard :class="stayProblems.length ? 'ring-2 ring-warning' : ''">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <div class="text-sm text-muted">
+              여행 상세(이용 요일)
+            </div>
+            <div class="mt-1 text-sm">
+              앱에 요일 데이터가 연결된 공고 <b>{{ fmtNum(stay.counts.linked_with_days) }}</b>건 ·
+              상세 없는 숙박·여행 {{ fmtNum(stay.counts.lodging_without_detail) }}건 ·
+              관리자 수정 {{ fmtNum(stay.counts.overrides) }}건
+            </div>
+            <div
+              v-for="w in stayProblems"
+              :key="w.title"
+              class="mt-1 text-xs text-warning"
+            >
+              {{ w.title }}
+            </div>
+          </div>
+          <UIcon
+            name="i-lucide-calendar-days"
+            class="size-6 text-primary"
+          />
+        </div>
+      </UCard>
+    </NuxtLink>
 
     <div class="mt-8 grid gap-6 lg:grid-cols-2">
       <UCard>

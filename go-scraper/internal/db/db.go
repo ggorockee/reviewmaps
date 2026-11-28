@@ -300,6 +300,7 @@ func (db *DB) UpsertCampaigns(ctx context.Context, campaigns []models.Campaign) 
 
 	log.Infof("DB 저장 완료. 총 %d건 처리 (기존 갱신: %d, 신규: %d)",
 		allInsertedCount, deletedCount, len(newCampaignIDs))
+	db.applyStayOverrides(ctx, "", "")
 	runstats.SetItems(runstats.StageSaved, int(allInsertedCount))
 	runstats.SetItems(runstats.StageUpdated, int(deletedCount))
 	runstats.SetItems(runstats.StageNew, len(newCampaignIDs))
@@ -315,7 +316,7 @@ func (db *DB) LoadStayDetails(ctx context.Context, platform string, links []stri
 	}
 	rows, err := db.Pool.Query(ctx, `
 		SELECT content_link, possible_days, impossible_days, possible_time,
-			same_day_visit, reservation_notice, fetched_at
+			same_day_visit, reservation_notice, fetched_at, refetch_requested_at
 		FROM campaign_stay_detail
 		WHERE platform = $1 AND content_link = ANY($2)
 	`, platform, links)
@@ -327,7 +328,7 @@ func (db *DB) LoadStayDetails(ctx context.Context, platform string, links []stri
 		var link string
 		var d models.StayDetail
 		if err := rows.Scan(&link, &d.PossibleDays, &d.ImpossibleDays, &d.PossibleTime,
-			&d.SameDayVisit, &d.ReservationNotice, &d.FetchedAt); err != nil {
+			&d.SameDayVisit, &d.ReservationNotice, &d.FetchedAt, &d.RefetchRequestedAt); err != nil {
 			return nil, fmt.Errorf("상세 이용 조건 조회 실패: %w", err)
 		}
 		out[link] = d
@@ -363,8 +364,32 @@ func (db *DB) SaveStayDetail(ctx context.Context, platform, link string, sourceI
 		d.SameDayVisit, d.ReservationNotice, d.FetchedAt); err != nil {
 		return fmt.Errorf("캠페인 상세 이용 조건 반영 실패: %w", err)
 	}
+	db.applyStayOverrides(ctx, platform, link)
 	return nil
 }
+
+// applyStayOverrides 관리자가 고친 이용 요일(campaign_stay_override)을 campaign 행에 다시 덮어쓴다.
+// 수집이 campaign 행을 다시 넣거나 상세 값을 복사한 뒤에 부른다. platform·link 가 비면 전체.
+// 실패해도 수집 자체는 성공으로 두고 경고만 남긴다 (서버 지표 reviewmaps_stay_overrides_not_applied 로 감시).
+func (db *DB) applyStayOverrides(ctx context.Context, platform, link string) {
+	log := logger.GetLogger("db")
+	tag, err := db.Pool.Exec(ctx, applyStayOverridesSQL, platform, link)
+	if err != nil {
+		log.Warnf("관리자 요일 수정 반영 실패: %v", err)
+		return
+	}
+	if n := tag.RowsAffected(); n > 0 {
+		log.Infof("관리자 요일 수정 %d건을 campaign 에 반영", n)
+	}
+}
+
+const applyStayOverridesSQL = `
+	UPDATE campaign c SET possible_days = o.possible_days, impossible_days = o.impossible_days
+	FROM campaign_stay_override o
+	WHERE c.platform = o.platform AND c.content_link = o.content_link
+		AND ($1 = '' OR o.platform = $1) AND ($2 = '' OR o.content_link = $2)
+		AND (c.possible_days IS DISTINCT FROM o.possible_days OR c.impossible_days IS DISTINCT FROM o.impossible_days)
+`
 
 // SyncStayDetailsToCampaigns 보관 테이블 값을 campaign 행에 다시 맞춘다 (상세 수집 마지막에 1회).
 // 상세 수집 도중 02:00 목록 수집이 campaign 행을 다시 넣어 값이 빠진 경우를 메운다.
@@ -381,6 +406,7 @@ func (db *DB) SyncStayDetailsToCampaigns(ctx context.Context, platform string) (
 	if err != nil {
 		return 0, fmt.Errorf("캠페인 상세 이용 조건 맞추기 실패: %w", err)
 	}
+	db.applyStayOverrides(ctx, platform, "")
 	return tag.RowsAffected(), nil
 }
 

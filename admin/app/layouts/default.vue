@@ -10,6 +10,7 @@ const nav = computed(() => [
   { label: '키워드', icon: 'i-lucide-tag', to: '/keywords', active: is('/keywords') },
   { label: '키워드 알림', icon: 'i-lucide-bell', to: '/alerts', active: is('/alerts') },
   { label: '캠페인', icon: 'i-lucide-map-pin', to: '/campaigns', active: is('/campaigns') },
+  { label: '여행 상세(요일)', icon: 'i-lucide-calendar-days', to: '/stay', active: is('/stay') },
   { label: '카테고리', icon: 'i-lucide-folder-tree', to: '/categories', active: route.path === '/categories' },
   { label: '카테고리 매핑', icon: 'i-lucide-git-merge', to: '/categories/mapping', active: is('/categories/mapping') },
   { label: '설정·앱 버전', icon: 'i-lucide-settings', to: '/settings', active: is('/settings') },

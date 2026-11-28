@@ -45,7 +45,8 @@ func newDB(t *testing.T) *database.DB {
 	err = g.AutoMigrate(&models.User{}, &models.SocialAccount{}, &models.EmailVerification{}, &models.FCMDevice{},
 		&models.Category{}, &models.Campaign{}, &models.Keyword{}, &models.KeywordAlert{}, &models.RawCategory{},
 		&models.CategoryMapping{}, &models.AppSetting{}, &models.AppVersion{}, &models.AdConfig{},
-		&models.RateLimitConfig{}, &models.AdminSession{}, &models.AdminAuditLog{})
+		&models.RateLimitConfig{}, &models.AdminSession{}, &models.AdminAuditLog{},
+		&models.CampaignStayDetail{}, &models.CampaignStayOverride{})
 	if err != nil {
 		t.Fatal(err)
 	}

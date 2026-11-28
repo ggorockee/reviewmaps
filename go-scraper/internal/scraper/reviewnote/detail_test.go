@@ -170,6 +170,21 @@ func TestPickTargets(t *testing.T) {
 	}
 }
 
+func TestPickTargetsRefetchRequest(t *testing.T) {
+	now := time.Now()
+	requested, old := now.Add(-time.Hour), now.Add(-48*time.Hour)
+	all := []detailTarget{{ID: 1, Link: link(1)}, {ID: 2, Link: link(2)}, {ID: 3, Link: link(3)}}
+	stored := map[string]models.StayDetail{
+		link(1): {FetchedAt: now.Add(-2 * time.Hour), RefetchRequestedAt: &requested}, // 요청이 뒤 → 다시 받음
+		link(2): {FetchedAt: now.Add(-24 * time.Hour), RefetchRequestedAt: &old},      // 이미 받은 요청 → 제외
+		link(3): {FetchedAt: now.Add(-24 * time.Hour)},
+	}
+	got, fresh := pickTargets(all, stored, now, 14*24*time.Hour, 0)
+	if fresh != 2 || len(got) != 1 || got[0].ID != 1 {
+		t.Errorf("요청한 것만 다시: fresh=%d got=%+v", fresh, got)
+	}
+}
+
 func TestRunDetail_FetchesOnlyTravelSelectAndSyncs(t *testing.T) {
 	store := newMemStore()
 	pages := [][]map[string]interface{}{

@@ -96,14 +96,72 @@ export interface CategoryRow {
   created_at: string
 }
 
+export interface StayRun {
+  running: boolean
+  started_at?: string
+  last_run_at?: string
+  last_success?: boolean
+  progress_total?: number
+  progress_done?: number
+  progress_errors?: number
+  next_request_at?: string
+  target?: number
+  fetched?: number
+  reused?: number
+  errors?: number
+  missing?: number
+  with_days?: number
+  session_ok?: boolean
+  session_expires_at?: string
+  blocked?: boolean
+}
+
+export interface StayStatus {
+  counts: {
+    stored: number
+    linked: number
+    linked_with_days: number
+    lodging_without_detail: number
+    overrides: number
+    overrides_not_applied: number
+    refetch_pending: number
+    last_fetched_at?: string
+  }
+  run: StayRun | null
+  run_error: string
+}
+
+export interface StayRow extends CampaignRow {
+  possible_days?: string
+  impossible_days?: string
+  possible_time?: string
+  same_day_visit?: boolean
+  reservation_notice?: string
+  detail_fetched_at?: string
+  detail?: {
+    possible_days?: string
+    impossible_days?: string
+    fetched_at: string
+    refetch_requested_at?: string
+  }
+  override?: {
+    mode: 'hide' | 'manual'
+    note?: string
+    admin_email: string
+    updated_at: string
+  }
+  display: 'detail' | 'all_week' | 'text' | 'hidden' | 'manual'
+}
+
 export const ACTION_LABELS: Record<string, string> = {
   create: '추가', update: '수정', delete: '삭제', restore: '복구', reorder: '순서 변경',
-  map: '매핑', unmap: '매핑 해제', bulk_delete: '일괄 삭제'
+  map: '매핑', unmap: '매핑 해제', bulk_delete: '일괄 삭제', refetch: '다시 받기 요청'
 }
 
 export const ENTITY_LABELS: Record<string, string> = {
   user: '사용자', keyword: '키워드', keyword_alert: '키워드 알림', campaign: '캠페인', category: '카테고리',
-  category_mapping: '카테고리 매핑', app_setting: '앱 설정'
+  category_mapping: '카테고리 매핑', app_setting: '앱 설정',
+  stay_override: '이용 요일 수정', stay_detail: '여행 상세'
 }
 
 export const LOGIN_METHOD_LABELS: Record<string, string> = {

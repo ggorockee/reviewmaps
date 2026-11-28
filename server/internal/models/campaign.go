@@ -66,6 +66,39 @@ func (Campaign) TableName() string {
 	return "campaign"
 }
 
+// CampaignStayDetail 상세 이용 조건 원본 (go-scraper reviewnote-detail 소유).
+// DB: campaign_stay_detail. 관리자는 조회하고 다시 받기 요청(refetch_requested_at)만 씁니다.
+type CampaignStayDetail struct {
+	Platform           string     `gorm:"column:platform;size:20;primaryKey" json:"platform"`
+	ContentLink        string     `gorm:"column:content_link;type:text;primaryKey" json:"content_link"`
+	SourceID           *int       `gorm:"column:source_id" json:"source_id,omitempty"`
+	PossibleDays       *string    `gorm:"column:possible_days;type:text" json:"possible_days,omitempty"`
+	ImpossibleDays     *string    `gorm:"column:impossible_days;type:text" json:"impossible_days,omitempty"`
+	PossibleTime       *string    `gorm:"column:possible_time;type:text" json:"possible_time,omitempty"`
+	SameDayVisit       *bool      `gorm:"column:same_day_visit" json:"same_day_visit,omitempty"`
+	ReservationNotice  *string    `gorm:"column:reservation_notice;type:text" json:"reservation_notice,omitempty"`
+	FetchedAt          time.Time  `gorm:"column:fetched_at;not null" json:"fetched_at"`
+	RefetchRequestedAt *time.Time `gorm:"column:refetch_requested_at" json:"refetch_requested_at,omitempty"`
+}
+
+func (CampaignStayDetail) TableName() string { return "campaign_stay_detail" }
+
+// CampaignStayOverride 관리자가 고친 이용 요일. 수집이 campaign 행을 다시 넣어도 go-scraper가 이 값을 덮어씁니다.
+// possible_days·impossible_days 는 campaign 에 그대로 복사할 값입니다 (숨김은 7일 전부 → 앱이 표시하지 않음).
+// DB: campaign_stay_override (migrations/add_stay_override.sql)
+type CampaignStayOverride struct {
+	Platform       string    `gorm:"column:platform;size:20;primaryKey" json:"platform"`
+	ContentLink    string    `gorm:"column:content_link;type:text;primaryKey" json:"content_link"`
+	Mode           string    `gorm:"column:mode;size:10;not null" json:"mode"`
+	PossibleDays   *string   `gorm:"column:possible_days;type:text" json:"possible_days,omitempty"`
+	ImpossibleDays *string   `gorm:"column:impossible_days;type:text" json:"impossible_days,omitempty"`
+	Note           *string   `gorm:"column:note;type:text" json:"note,omitempty"`
+	AdminEmail     string    `gorm:"column:admin_email;size:254;not null" json:"admin_email"`
+	UpdatedAt      time.Time `gorm:"column:updated_at;not null" json:"updated_at"`
+}
+
+func (CampaignStayOverride) TableName() string { return "campaign_stay_override" }
+
 // RawCategory represents original categories from sources
 // DB: raw_categories
 type RawCategory struct {

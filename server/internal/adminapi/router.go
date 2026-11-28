@@ -37,6 +37,8 @@ type Options struct {
 	DevEmail string
 	// LoginLimit IP당 분당 로그인 시도 횟수 (기본 5).
 	LoginLimit int
+	// StayRun 여행 상세 수집 상태를 읽는 곳. nil이면 화면에 "설정되지 않음"으로 표시.
+	StayRun StayRunReader
 }
 
 const (
@@ -130,7 +132,7 @@ func Mount(app *fiber.App, opt *Options) {
 		return c.JSON(fiber.Map{"email": adminEmail(c)})
 	})
 
-	h := &handlers{db: opt.DB}
+	h := &handlers{db: opt.DB, stayRun: opt.StayRun}
 	g.Get("/summary", auth, h.summary)
 	g.Get("/audit-logs", auth, h.listAuditLogs)
 
@@ -163,6 +165,13 @@ func Mount(app *fiber.App, opt *Options) {
 	g.Get("/raw-categories", auth, h.listRawCategories)
 	g.Post("/raw-categories/bulk-mapping", auth, h.bulkMapRawCategories)
 	g.Put("/raw-categories/:id/mapping", auth, h.mapRawCategory)
+
+	g.Get("/stay/status", auth, h.stayStatus)
+	g.Get("/stay/campaigns", auth, h.listStayCampaigns)
+	g.Get("/stay/campaigns/:id", auth, h.getStayCampaign)
+	g.Put("/stay/campaigns/:id/override", auth, h.putStayOverride)
+	g.Delete("/stay/campaigns/:id/override", auth, h.deleteStayOverride)
+	g.Post("/stay/campaigns/:id/refetch", auth, h.refetchStayDetail)
 
 	g.Get("/settings", auth, h.listSettings)
 	g.Put("/settings/:key", auth, h.updateSetting)

@@ -34,11 +34,11 @@ func (p *PrometheusStayRun) StayRun(ctx context.Context) (*StayRun, error) {
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, errors.New("Prometheus 에 연결할 수 없음")
+		return nil, errors.New("지표 서버(Prometheus)에 연결할 수 없음")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Prometheus 응답 %d", resp.StatusCode)
+		return nil, fmt.Errorf("지표 서버(Prometheus) 응답 %d", resp.StatusCode)
 	}
 	var body struct {
 		Data struct {
@@ -49,7 +49,7 @@ func (p *PrometheusStayRun) StayRun(ctx context.Context) (*StayRun, error) {
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return nil, errors.New("Prometheus 응답을 읽을 수 없음")
+		return nil, errors.New("지표 서버(Prometheus) 응답을 읽을 수 없음")
 	}
 	values := map[string]float64{}
 	for _, r := range body.Data.Result {

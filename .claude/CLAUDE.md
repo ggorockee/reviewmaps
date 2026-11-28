@@ -18,17 +18,17 @@ ReviewMaps는 캠페인/리뷰어 정보 제공 서비스로, 모노레포 구�
 | Directory | Tech Stack | Description |
 |-----------|------------|-------------|
 | `server/` | Go 1.23 + Fiber + GORM | REST API 서버 (Production) |
-| `admin/` | Nuxt 4 + @nuxt/ui (정적 SPA → nginx) | 관리자 화면 (https://admin.review-maps.com). API는 `server/`의 `/admin/v1` (Google 로그인). 운영 `claudedocs/admin-operations.md`, 개발 `admin/README.md` |
+| `admin/` | Nuxt 4 + @nuxt/ui (정적 SPA → nginx) | 관리자 화면 (https://admin.review-maps.com). API는 `server/`의 `/admin/v1` (Google 로그인). 운영 `claudedocs/1-관리자-화면/1.1-관리자-운영-문서.md`, 개발 `admin/README.md` |
 | `admin-django/` | Django 5.2 + Unfold | 이전 관리자 (전환 후 30일 보관, 되돌리기용. 빌드·배포 안 함) |
 | `go-scraper/` | Go + Colly | 캠페인 데이터 수집기 |
 | `mobile/` | Flutter | iOS/Android 모바일 앱 |
 | `web/` | Next.js 15 + React 19 | 웹 프론트엔드 |
 | `scrape/` | Python (비활성화) | 레거시 스크레이퍼 (사용 안 함) |
-| `selenium-scraper/` | Python + Selenium (uv) | 리뷰노트 여행 카테고리 상세 수집 (로그인 필요, 로컬 수동 실행). `selenium-scraper/README.md`, `claudedocs/reviewnote-travel-selenium.md` |
+| `selenium-scraper/` | Python + Selenium (uv) | 리뷰노트 여행 카테고리 상세 수집 (로그인 필요, 로컬 수동 실행). `selenium-scraper/README.md`, `claudedocs/2-수집기/2.1-리뷰노트-여행-상세-수집.md` |
 
 ## 업데이트 안내 카드 (릴리스마다 할 일)
 
-세 앱 공통 표준은 infra 저장소 `claudedocs/app-update-card.md`. 리뷰맵은 2.2.3부터 적용.
+세 앱 공통 표준은 infra 저장소 `claudedocs/2-앱-운영/2.2-업데이트-안내-카드-표준.md`. 리뷰맵은 2.2.3부터 적용.
 
 2026-11-28 개발자 결정: 2.2.3의 카드(이용 요일·피클리·편의 개선)는 큰 변화라 **당분간 유지**한다. 새 버전에서도 `pages`는 그대로 두고 `version`만 올리며, 업데이트한 모든 사람에게 다시 보인다. 끄기는 Remote Config `release_note_enabled`(2.2.4 이상).
 
@@ -72,7 +72,7 @@ ReviewMaps는 캠페인/리뷰어 정보 제공 서비스로, 모노레포 구�
 |--------|------|
 | `cd go-scraper && go run cmd/scraper/main.go reviewnote` | 스크레이퍼 실행 |
 | `cd go-scraper && go run cmd/scraper/main.go inflexer --keyword "키워드"` | 키워드 지정 |
-| `cd go-scraper && go run cmd/scraper/main.go reviewnote-detail` | 리뷰노트 여행 상세(이용 요일 등) 천천히 수집 (`REVIEWNOTE_SESSION` 필요, 운영 00:00~08:00, `claudedocs/reviewnote-travel-selenium.md`) |
+| `cd go-scraper && go run cmd/scraper/main.go reviewnote-detail` | 리뷰노트 여행 상세(이용 요일 등) 천천히 수집 (`REVIEWNOTE_SESSION` 필요, 운영 00:00~08:00, `claudedocs/2-수집기/2.1-리뷰노트-여행-상세-수집.md`) |
 | `cd go-scraper && go run cmd/scraper/main.go cleanup` | 만료 캠페인 정리 |
 | `cd go-scraper && go run cmd/scraper/main.go dedupe` | 중복 캠페인 정리 |
 
@@ -273,3 +273,7 @@ Python 파일 수정 후 커밋 전 반드시 실행:
 2. `uv run ruff format --check .` 실행
 3. 에러 발생 시 `uv run ruff format .` 로 자동 수정
 4. 커밋 진행
+
+## 문서 번호 체계 (2026-11-29)
+
+문서는 `claudedocs/<번호>-<주제>/<번호>-<이름>.md`(1, 1.1, 1.1.1)로 두고 첫 제목에 같은 번호를 붙이며 목차 `claudedocs/README.md`에 추가한다. CLAUDE.md·폴더 README·스토어 listing.md 는 옮기지 않는다.

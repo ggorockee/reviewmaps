@@ -6,7 +6,7 @@
 //   - User-Agent 에 리뷰맵 수집기임을 밝힘
 //   - 끄기 스위치 PICKLY_ENABLED (피클리가 중단을 요청하면 false)
 //
-// 조사·매핑 규칙: claudedocs/planning/2026-11-pickly-integration.md
+// 조사·매핑 규칙: claudedocs/2-수집기/2.2-피클리-수집-추가-계획.md
 package pickly
 
 import (

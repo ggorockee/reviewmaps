@@ -1,6 +1,6 @@
 # 리뷰맵 관리자 화면
 
-Nuxt 4 + @nuxt/ui 정적 SPA. 빌드 결과를 nginx(포트 8080, `/healthz`)로 서빙하고, 데이터는 `server/`의 `/admin/v1` API만 사용합니다. 이전 Django 관리자는 `admin-django/`에 보관(전환 후 30일)합니다. 운영 기준(계정·배포·되돌리기·모니터링·카테고리 매핑)은 `claudedocs/admin-operations.md`, 계획·결정은 `claudedocs/planning/2026-11-admin-go-migration.md`.
+Nuxt 4 + @nuxt/ui 정적 SPA. 빌드 결과를 nginx(포트 8080, `/healthz`)로 서빙하고, 데이터는 `server/`의 `/admin/v1` API만 사용합니다. 이전 Django 관리자는 `admin-django/`에 보관(전환 후 30일)합니다. 운영 기준(계정·배포·되돌리기·모니터링·카테고리 매핑)은 `claudedocs/1-관리자-화면/1.1-관리자-운영-문서.md`, 계획·결정은 `claudedocs/1-관리자-화면/1.3-관리자-Go-Nuxt-이전-계획.md`.
 
 ## 로컬 개발 (운영 DB 없이)
 

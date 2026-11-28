@@ -14,7 +14,7 @@ import (
 )
 
 // 상세 API. 로그인한 사용자만 볼 수 있어 세션 쿠키(reviewNoteSession)가 필요하다 (2026-11-27 확인).
-// 쿠키 갱신 방법은 claudedocs/reviewnote-travel-selenium.md
+// 쿠키 갱신 방법은 claudedocs/2-수집기/2.1-리뷰노트-여행-상세-수집.md
 var detailURLFormat = "https://www.reviewnote.co.kr/api/campaign?id=%d"
 
 const sessionCookieName = "reviewNoteSession"

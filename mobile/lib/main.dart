@@ -24,6 +24,7 @@ import 'package:mobile/const/colors.dart';       // primaryColor 등 앱 공통 
 import 'package:mobile/screens/splash_screen.dart'; // 스플래시 화면
 import 'package:mobile/screens/auth/login_screen.dart'; // 로그인 화면
 import 'package:mobile/screens/auth/sign_up_screen.dart'; // 회원가입 화면
+import 'package:mobile/services/ad_service.dart'; // 추적 권한 상태 확인
 import 'package:mobile/services/consent_service.dart'; // 광고 동의(UMP) 및 광고 초기화
 import 'package:mobile/services/firebase_service.dart'; // Firebase 통합 서비스
 import 'package:mobile/services/remote_config_service.dart'; // Firebase Remote Config 서비스
@@ -62,7 +63,9 @@ Future<void> main() async {
       RemoteConfigService().initialize(),
       ConsentService().requestConsentInfoUpdate(),
     ]);
-    await ConsentService().initializeAdsIfAllowed();
+    if (!await AdService().isTrackingAuthorizationPending()) {
+      await ConsentService().initializeAdsIfAllowed();
+    }
   } catch (e) {
     debugPrint('광고 동의/초기화 실패: $e');
   }

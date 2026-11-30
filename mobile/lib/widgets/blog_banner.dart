@@ -7,6 +7,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:mobile/services/app_open_ad_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class BlogBanner extends StatelessWidget {
@@ -16,10 +17,12 @@ class BlogBanner extends StatelessWidget {
 
   Future<void> _openBlog(BuildContext context) async {
     try {
-      final uri = Uri.parse(_blogUrl);
-      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-        await launchUrl(uri);
-      }
+      await AppOpenAdService().runWithoutResumeAd(() async {
+        final uri = Uri.parse(_blogUrl);
+        if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+          await launchUrl(uri);
+        }
+      });
     } catch (e) {
       // 에러 발생 시 무시 (조용히 실패)
       debugPrint('블로그 링크 열기 실패: $e');

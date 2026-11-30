@@ -3,6 +3,7 @@
 /// - JSON 직렬화/역직렬화 지원
 library;
 
+import 'package:mobile/models/store_model.dart';
 import 'package:mobile/utils/stay_availability.dart';
 
 /// 키워드 등록 요청 데이터
@@ -210,6 +211,32 @@ class AlertInfo {
     if (d == 0) return 'D-Day';
     if (d > 0) return 'D-$d';
     return '마감';
+  }
+
+  /// 인앱 캠페인 요약 시트에서 재사용할 Store 도메인 객체로 변환
+  Store toStore() {
+    final parsedCreated = DateTime.tryParse(createdAt)?.toLocal() ?? DateTime.now();
+    final resolvedTitle = (campaignCompany?.trim().isNotEmpty == true)
+        ? campaignCompany!.trim()
+        : campaignTitle.trim();
+    return Store(
+      id: campaignId,
+      categoryId: campaignCategoryId,
+      platform: (campaignPlatform ?? '체험단').trim(),
+      title: resolvedTitle,
+      createdAt: parsedCreated,
+      contentLink: campaignContentLink?.trim(),
+      offer: campaignOffer?.trim(),
+      lat: campaignLat,
+      lng: campaignLng,
+      imageUrl: campaignImgUrl?.trim(),
+      applyDeadline: campaignApplyDeadline,
+      distance: distance,
+      isNew: DateTime.now().difference(parsedCreated).inHours < 24,
+      campaignChannel: campaignChannel,
+      possibleDays: campaignPossibleDays,
+      impossibleDays: campaignImpossibleDays,
+    );
   }
 
   /// 읽음 상태만 변경한 복사본 생성

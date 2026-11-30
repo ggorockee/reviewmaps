@@ -89,21 +89,24 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       debugPrint('[SplashScreen] FCM 서비스 초기화 실패: $e');
     }
 
-    // 광고 동의(UMP): 동의가 필요한 지역(EEA 등) 사용자에게만 양식 표시 후 광고 초기화
-    // Google 권장 순서에 따라 ATT보다 먼저 처리
+    // 광고 동의(UMP) → iOS 추적 권한(ATT) → 광고 SDK 초기화 순서 보장
+    // (iOS 첫 실행 시 ATT 승인 후 초기화해야 첫 광고부터 IDFA가 전달됨)
     try {
       await ConsentService().showConsentFormIfRequired();
-      await ConsentService().initializeAdsIfAllowed();
     } catch (e) {
       debugPrint('[SplashScreen] 광고 동의 처리 실패: $e');
     }
 
-    // 추적 권한 요청 (iOS ATT만 해당, Android는 시스템 팝업 없음)
-    // 권한 팝업을 모두 마친 뒤 앱 오프닝 광고를 띄워 팝업과 광고가 겹치지 않도록 함
     try {
       await _adService.requestTrackingAuthorizationIfNeeded();
     } catch (e) {
       debugPrint('[SplashScreen] 추적 권한 요청 실패: $e');
+    }
+
+    try {
+      await ConsentService().initializeAdsIfAllowed();
+    } catch (e) {
+      debugPrint('[SplashScreen] 광고 초기화 실패: $e');
     }
 
     // 1. 병렬 실행: 최소 대기 + 데이터 프리로드 + 세션 로깅

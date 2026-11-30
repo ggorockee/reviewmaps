@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:mobile/config/config.dart';
 import 'package:mobile/models/store_model.dart';
 import 'package:mobile/services/campaign_service.dart';
+import 'package:mobile/utils/ad_layout.dart';
 import '../widgets/experience_card.dart';
 import '../widgets/friendly.dart';
 import '../widgets/sort_filter_widget.dart';
@@ -250,7 +251,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
               },
             ),
             
-            // 검색 결과 목록 (16개마다 네이티브 광고 삽입)
+            // 검색 결과 목록 (4번째 항목 뒤 첫 광고, 이후 12개 간격)
             Expanded(
               child: searchResultsAsync.when(
                 data: (results) {
@@ -258,10 +259,8 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                     return const Center(child: Text('검색 결과가 없습니다.'));
                   }
 
-                  // 광고 삽입 계산: 16개마다 광고 1개
-                  final int itemsPerAd = 16;
-                  final int adCount = results.length ~/ itemsPerAd;
-                  final int totalItems = results.length + adCount;
+                  const layout = AdSlotLayout.searchList;
+                  final int totalItems = layout.totalCount(results.length);
 
                   return RefreshIndicator(
                     onRefresh: () async {
@@ -271,12 +270,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                       padding: EdgeInsets.only(top: 12.h, bottom: 12.h, left: 16.w, right: 16.w),
                       itemCount: totalItems,
                       itemBuilder: (context, index) {
-                        // 광고 위치 계산
-                        final int adsBefore = index ~/ (itemsPerAd + 1);
-                        final int positionInGroup = index % (itemsPerAd + 1);
-
-                        // 광고 위치인 경우
-                        if (positionInGroup == itemsPerAd && adsBefore < adCount) {
+                        if (layout.isAdIndex(index, results.length)) {
                           return Padding(
                             padding: EdgeInsets.symmetric(vertical: 8.h),
                             // ListView에 이미 좌우 16.w 패딩이 있으므로 추가 여백 없음
@@ -284,19 +278,14 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                           );
                         }
 
-                        // 실제 데이터 인덱스 계산
-                        final int dataIndex = index - adsBefore;
-
+                        final int dataIndex = layout.dataIndexFor(index, results.length);
                         if (dataIndex >= results.length) {
                           return const SizedBox.shrink();
                         }
 
                         final store = results[dataIndex];
-
-                        // Divider 표시 조건:
-                        // - 첫 번째 아이템(index == 0)이 아닌 경우
-                        // - 광고 바로 다음 아이템(positionInGroup == 0)이 아닌 경우
-                        final bool showDivider = index > 0 && positionInGroup != 0;
+                        final bool prevWasAd = index > 0 && layout.isAdIndex(index - 1, results.length);
+                        final bool showDivider = index > 0 && !prevWasAd;
 
                         return Container(
                           constraints: BoxConstraints(minHeight: itemHeight),
@@ -306,7 +295,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                                   top: BorderSide(color: Colors.grey.shade300, width: 1),
                                 ),
                               )
-                            : null, // decoration 자체를 null로 설정하여 레이아웃 영향 제거
+                            : null,
                           child: ExperienceCard(
                             store: store,
                             dense: true,

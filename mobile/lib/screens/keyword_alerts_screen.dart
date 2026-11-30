@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:mobile/services/keyword_service.dart';
 import 'package:mobile/const/colors.dart';
 import 'package:mobile/models/keyword_models.dart';
 import 'package:mobile/screens/home_screen.dart'; // buildChannelIcons
+import 'package:mobile/widgets/campaign_preview_sheet.dart';
 import 'package:mobile/widgets/stay_availability_badge.dart';
 
 /// 키워드 알람 관리 화면
@@ -628,8 +628,13 @@ class _KeywordAlertsScreenState extends ConsumerState<KeywordAlertsScreen>
         if (!alert.isRead) {
           _markAlertsAsRead([alert.id]);
         }
-        // 캠페인 링크 열기
-        _openCampaignLink(alert.campaignContentLink);
+        CampaignPreviewSheet.show(
+          context,
+          alert.toStore(),
+          matchedKeyword: alert.keyword,
+          address: alert.campaignAddress,
+          source: 'keyword_alert',
+        );
       },
       child: Container(
         constraints: BoxConstraints(minHeight: 80.h),
@@ -873,16 +878,6 @@ class _KeywordAlertsScreenState extends ConsumerState<KeywordAlertsScreen>
         ),
       ],
     );
-  }
-
-  /// 캠페인 링크 열기
-  Future<void> _openCampaignLink(String? link) async {
-    if (link == null || link.isEmpty) return;
-
-    final uri = Uri.parse(link);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
   }
 
   /// 새 알림 여부 (24시간 이내)

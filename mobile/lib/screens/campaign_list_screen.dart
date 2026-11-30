@@ -4,13 +4,13 @@ import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:mobile/config/config.dart';
+import 'package:mobile/utils/ad_layout.dart';
 import '../models/store_model.dart';
 import '../services/campaign_service.dart';
 import '../widgets/experience_card.dart';
 import '../widgets/friendly.dart';
 import '../widgets/sort_filter_widget.dart';
 import '../widgets/native_ad_widget.dart'; // 네이티브 광고 위젯
-import 'dart:math' as math;
 
 /// 캠페인 리스트 정렬 옵션 (통일된 SortOption 사용)
 // CampaignListSortOption을 SortOption으로 매핑하는 헬퍼
@@ -273,28 +273,8 @@ class _CampaignListScreenState extends ConsumerState<CampaignListScreen> {
               child: CustomScrollView(
                 controller: _scrollController,
                 slivers: [
-                  // 격자 스타일 - 카테고리는 2열 그리드 + 네이티브 광고, 검색결과는 1열 리스트
-                  if (widget.isSearchResult)
-                    // 검색결과는 기존 방식 유지 (1열 리스트)
-                    SliverPadding(
-                      padding: EdgeInsets.symmetric(horizontal: 12.0.w, vertical: 8.0.h),
-                      sliver: SliverGrid(
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 1,
-                          crossAxisSpacing: 0,
-                          mainAxisSpacing: 1.0,
-                          mainAxisExtent: _getItemHeight(),
-                          childAspectRatio: 1.0,
-                        ),
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) => _buildGridItemWithBorders(_stores[index], index),
-                          childCount: _stores.length,
-                        ),
-                      ),
-                    )
-                  else
-                    // 카테고리는 10개마다 네이티브 광고 삽입 (홈 화면 패턴)
-                    ..._buildGridWithAds(),
+                  // 카테고리(2열 그리드) 및 검색결과(1열 리스트) 모두 적정 간격으로 네이티브 광고 삽입
+                  ..._buildGridWithAds(),
 
                   // 하단 로딩 인디케이터(추가 페이지 로딩 중에만 노출)
                   SliverToBoxAdapter(
@@ -315,30 +295,36 @@ class _CampaignListScreenState extends ConsumerState<CampaignListScreen> {
   }
 
   // ---------------- Grid with Ads ----------------
-  /// 카테고리 그리드와 네이티브 광고를 조합하여 반환 (홈 화면 패턴)
-  /// 20개 체험단마다 네이티브 광고 1개 삽입
+  /// 카테고리 그리드(2열) 및 검색결과(1열)에 네이티브 광고를 조합해 반환
+  /// - 2열 그리드: 첫 6개(3행) 뒤 첫 광고, 이후 14개(7행) 간격
+  /// - 1열 리스트: 첫 4개 뒤 첫 광고, 이후 12개 간격
   List<Widget> _buildGridWithAds() {
     final List<Widget> slivers = [];
-    const int itemsPerGrid = 20; // 2열 그리드: 20개 아이템
+    final bool singleCol = widget.isSearchResult;
+    final chunks = AdSlotLayout.splitChunks(
+      dataCount: _stores.length,
+      firstChunkSize: singleCol ? 4 : 6,
+      repeatChunkSize: singleCol ? 12 : 14,
+    );
 
-    for (int i = 0; i < _stores.length; i += itemsPerGrid) {
-      final int endIndex = math.min(i + itemsPerGrid, _stores.length);
-      final List<Store> chunk = _stores.sublist(i, endIndex);
+    for (final (start, endIndex) in chunks) {
+      final List<Store> chunk = _stores.sublist(start, endIndex);
 
-      // 체험단 그리드
       slivers.add(
         SliverPadding(
-          padding: const EdgeInsets.all(16.0),
+          padding: singleCol
+              ? EdgeInsets.symmetric(horizontal: 12.0.w, vertical: 8.0.h)
+              : const EdgeInsets.all(16.0),
           sliver: SliverGrid(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
+              crossAxisCount: singleCol ? 1 : 2,
               crossAxisSpacing: 0,
-              mainAxisSpacing: 0,
+              mainAxisSpacing: singleCol ? 1.0 : 0,
               mainAxisExtent: _getItemHeight(),
             ),
             delegate: SliverChildBuilderDelegate(
               (context, index) {
-                final globalIndex = i + index;
+                final globalIndex = start + index;
                 return _buildGridItemWithBorders(chunk[index], globalIndex);
               },
               childCount: chunk.length,
@@ -347,15 +333,15 @@ class _CampaignListScreenState extends ConsumerState<CampaignListScreen> {
         ),
       );
 
-      // 20개마다 네이티브 광고 삽입 (마지막 청크는 제외)
+      // 청크 사이에 네이티브 광고 삽입 (마지막 청크는 제외)
       if (endIndex < _stores.length) {
         slivers.add(
           SliverToBoxAdapter(
             child: Column(
               children: [
-                SizedBox(height: 16.h),
+                SizedBox(height: 12.h),
                 const NativeAdListItem(),
-                SizedBox(height: 16.h),
+                SizedBox(height: 12.h),
               ],
             ),
           ),

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
@@ -26,8 +27,18 @@ class AdService {
   static const String _testBannerAdId = 'ca-app-pub-3940256099942544/6300978111';
   static const String _testNativeAdId = 'ca-app-pub-3940256099942544/2247696110';
 
-  // Firebase Analytics 인스턴스
-  final FirebaseAnalytics _analytics = FirebaseAnalytics.instance;
+  // Firebase Analytics 안전 접근 (Firebase 미초기화 환경에서도 크래시 방지)
+  FirebaseAnalytics? get _safeAnalytics =>
+      Firebase.apps.isNotEmpty ? FirebaseAnalytics.instance : null;
+
+  Future<void> _logAnalyticsEvent(
+    String name, [
+    Map<String, Object>? parameters,
+  ]) async {
+    try {
+      await _safeAnalytics?.logEvent(name: name, parameters: parameters);
+    } catch (_) {}
+  }
 
   // 광고 상태 관리
   bool _isTrackingPermissionGranted = false;
@@ -43,21 +54,29 @@ class AdService {
       // 스플래시 화면에서 requestTrackingAuthorizationIfNeeded()로 요청
 
       // Firebase Analytics 이벤트 로깅
-      await _analytics.logEvent(
-        name: 'ad_service_initialized',
-        parameters: {
-          'platform': Platform.isIOS ? 'ios' : 'android',
-          'tracking_permission': _isTrackingPermissionGranted ? 'granted' : 'denied',
-        },
-      );
+      await _logAnalyticsEvent('ad_service_initialized', {
+        'platform': Platform.isIOS ? 'ios' : 'android',
+        'tracking_permission': _isTrackingPermissionGranted ? 'granted' : 'denied',
+      });
 
       if (kDebugMode) print('[AdService] AdMob 초기화 완료');
     } catch (e) {
       if (kDebugMode) print('[AdService] AdMob 초기화 실패: $e');
-      await _analytics.logEvent(
-        name: 'ad_service_init_error',
-        parameters: {'error': e.toString()},
-      );
+      await _logAnalyticsEvent('ad_service_init_error', {'error': e.toString()});
+    }
+  }
+
+  /// iOS 첫 실행처럼 아직 추적 권한(ATT) 응답 전인지 확인
+  ///
+  /// 응답 전이면 스플래시에서 ATT 팝업을 먼저 마친 뒤 광고 SDK를 초기화해
+  /// 첫 오프닝/배너/네이티브 요청부터 승인된 IDFA가 실리도록 한다.
+  Future<bool> isTrackingAuthorizationPending() async {
+    if (!Platform.isIOS) return false;
+    try {
+      final status = await AppTrackingTransparency.trackingAuthorizationStatus;
+      return status == TrackingStatus.notDetermined;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -86,22 +105,16 @@ class AdService {
         final newStatus = await AppTrackingTransparency.requestTrackingAuthorization();
         _isTrackingPermissionGranted = newStatus == TrackingStatus.authorized;
         
-        await _analytics.logEvent(
-          name: 'tracking_permission_requested',
-          parameters: {
-            'status': _isTrackingPermissionGranted ? 'granted' : 'denied',
-          },
-        );
+        await _logAnalyticsEvent('tracking_permission_requested', {
+          'status': _isTrackingPermissionGranted ? 'granted' : 'denied',
+        });
       } else {
         _isTrackingPermissionGranted = status == TrackingStatus.authorized;
 
-        await _analytics.logEvent(
-          name: 'tracking_permission_status',
-          parameters: {
-            'status': _isTrackingPermissionGranted ? 'granted' : 'denied',
-            'already_determined': 'yes',
-          },
-        );
+        await _logAnalyticsEvent('tracking_permission_status', {
+          'status': _isTrackingPermissionGranted ? 'granted' : 'denied',
+          'already_determined': 'yes',
+        });
       }
     } catch (e) {
       if (kDebugMode) print('[AdService] 추적 권한 확인 실패: $e');
@@ -136,18 +149,12 @@ class AdService {
 
   /// 배너 광고 클릭 이벤트 로깅
   Future<void> logBannerAdClick() async {
-    await _analytics.logEvent(
-      name: 'banner_ad_clicked',
-      parameters: {'ad_unit_id': bannerAdId},
-    );
+    await _logAnalyticsEvent('banner_ad_clicked', {'ad_unit_id': bannerAdId});
   }
 
   /// 네이티브 광고 클릭 이벤트 로깅
   Future<void> logNativeAdClick() async {
-    await _analytics.logEvent(
-      name: 'native_ad_clicked',
-      parameters: {'ad_unit_id': nativeAdId},
-    );
+    await _logAnalyticsEvent('native_ad_clicked', {'ad_unit_id': nativeAdId});
   }
 
   /// 광고 수익 이벤트 로깅
@@ -156,57 +163,40 @@ class AdService {
     required double revenue,
     required String currency,
   }) async {
-    await _analytics.logEvent(
-      name: 'ad_revenue',
-      parameters: {
-        'ad_type': adType,
-        'revenue': revenue,
-        'currency': currency,
-      },
-    );
+    await _logAnalyticsEvent('ad_revenue', {
+      'ad_type': adType,
+      'revenue': revenue,
+      'currency': currency,
+    });
   }
 
   /// 앱 세션 시작 이벤트 로깅
   Future<void> logSessionStart() async {
-    try {
-      await _analytics.logEvent(
-        name: 'app_session_start',
-        parameters: {
-          'platform': Platform.isIOS ? 'ios' : 'android',
-          'tracking_permission': _isTrackingPermissionGranted ? 'granted' : 'denied',
-        },
-      );
-    } catch (e) {
-      debugPrint('⚠️ Analytics session start logging failed: $e');
-    }
+    await _logAnalyticsEvent('app_session_start', {
+      'platform': Platform.isIOS ? 'ios' : 'android',
+      'tracking_permission': _isTrackingPermissionGranted ? 'granted' : 'denied',
+    });
   }
 
   /// 앱 세션 종료 이벤트 로깅
   Future<void> logSessionEnd() async {
-    try {
-      await _analytics.logEvent(
-        name: 'app_session_end',
-        parameters: {
-          'platform': Platform.isIOS ? 'ios' : 'android',
-        },
-      );
-    } catch (e) {
-      debugPrint('⚠️ Analytics session end logging failed: $e');
-    }
+    await _logAnalyticsEvent('app_session_end', {
+      'platform': Platform.isIOS ? 'ios' : 'android',
+    });
   }
 
   /// 스크린 뷰 이벤트 로깅
   Future<void> logScreenView(String screenName) async {
-    await _analytics.logScreenView(screenName: screenName);
+    try {
+      await _safeAnalytics?.logScreenView(screenName: screenName);
+    } catch (_) {}
   }
 
   /// 사용자 행동 이벤트 로깅
   Future<void> logUserAction(String action, Map<String, dynamic> parameters) async {
-    // logEvent의 parameters는 Map<String, Object>? 타입이어야 하므로,
-    // Map<String, dynamic>을 Map<String, Object>로 변환하여 전달합니다.
-    await _analytics.logEvent(
-      name: action,
-      parameters: parameters.map((key, value) => MapEntry(key, value as Object)),
+    await _logAnalyticsEvent(
+      action,
+      parameters.map((key, value) => MapEntry(key, value as Object)),
     );
   }
 }

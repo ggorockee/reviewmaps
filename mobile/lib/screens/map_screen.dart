@@ -8,12 +8,14 @@ import 'package:mobile/config/config.dart';
 import 'package:mobile/const/colors.dart';
 import 'package:mobile/screens/search_results_screen.dart';
 import 'package:sliding_up_panel/sliding_up_panel.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../models/store_model.dart';
 import '../providers/category_provider.dart';
+import '../utils/ad_layout.dart';
 import '../widgets/build_store_list_item.dart';
+import '../widgets/campaign_preview_sheet.dart';
 import '../widgets/friendly.dart';
+import '../widgets/native_ad_widget.dart';
 import '../widgets/sort_filter_widget.dart';
 import '../providers/location_provider.dart';
 
@@ -819,23 +821,50 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                 },
               ),
               const SizedBox(height: 8),
-              // 리스트
+              // 리스트 (3번째 항목 뒤 첫 광고, 이후 12개 간격)
               Expanded(
                 child: _displayedStores.isEmpty
                     ? const Center(child: Text("먼저 '이 위치로 검색'을 눌러주세요."))
-                    : ListView.separated(
-                        padding: EdgeInsets.only(bottom: 12.h),
-                        itemCount: _displayedStores.length,
-                        itemBuilder: (context, index) =>
-                            StoreListItem(
-                              store: _displayedStores[index],
-                              onTap: () => _openStoreLink(_displayedStores[index]),
-                            ),
-                        separatorBuilder: (context, index) => Divider(
-                          indent: 16,
-                          endIndent: 16,
-                          color: Colors.grey.shade100,
-                        ),
+                    : Builder(
+                        builder: (context) {
+                          const layout = AdSlotLayout.compactFeed;
+                          final int dataCount = _displayedStores.length;
+                          final int totalCount = layout.totalCount(dataCount);
+
+                          return ListView.separated(
+                            padding: EdgeInsets.only(bottom: 12.h),
+                            itemCount: totalCount,
+                            itemBuilder: (context, index) {
+                              if (layout.isAdIndex(index, dataCount)) {
+                                return Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 6.h),
+                                  child: const NativeAdListItem(),
+                                );
+                              }
+                              final store = _displayedStores[
+                                  layout.dataIndexFor(index, dataCount)];
+                              return StoreListItem(
+                                store: store,
+                                onTap: () => CampaignPreviewSheet.show(
+                                  context,
+                                  store,
+                                  source: 'map_panel',
+                                ),
+                              );
+                            },
+                            separatorBuilder: (context, index) {
+                              if (layout.isAdIndex(index, dataCount) ||
+                                  layout.isAdIndex(index + 1, dataCount)) {
+                                return const SizedBox.shrink();
+                              }
+                              return Divider(
+                                indent: 16,
+                                endIndent: 16,
+                                color: Colors.grey.shade100,
+                              );
+                            },
+                          );
+                        },
                       ),
               ),
             ],
@@ -1107,43 +1136,6 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     // case '문화/클래스': return '취미생활';
     // case '기타': return '또뭐있지🤔';
       default: return originalName; // 매칭되는 문구가 없으면 원래 이름 사용
-    }
-  }
-
-
-
-  // 스토어 링크 열기
-  Future<void> _openStoreLink(Store store) async {
-    try {
-      final link = store.contentLink;
-      if (link == null || link.isEmpty) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('연결할 수 있는 링크가 없습니다.')),
-          );
-        }
-        return;
-      }
-      
-      String url = link.trim();
-      if (!url.startsWith('http://') && !url.startsWith('https://')) {
-        url = 'https://$url';
-      }
-      
-      final uri = Uri.parse(Uri.encodeFull(url));
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      } else if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('연결할 수 없는 링크입니다.')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('링크를 열 수 없습니다.')),
-        );
-      }
     }
   }
 

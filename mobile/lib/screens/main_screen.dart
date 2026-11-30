@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mobile/ads/banner.dart';
 import 'package:mobile/screens/home_screen.dart';
 import 'package:mobile/screens/map_screen.dart';
 import 'package:mobile/screens/notification_screen.dart';
@@ -70,7 +71,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
     });
 
     _tabs = [
-      const HomeScreen(),
+      _selectedIndex == 0 ? const HomeScreen() : null, // 비활성 탭 시작 시 유령 광고 요청 방지
       null, // MapScreen은 아직 생성하지 않음 -> 권한 팝업 안뜸
       null, // NotificationScreen도 lazy loading
       null, // ProfileScreen도 lazy loading
@@ -124,6 +125,12 @@ class _MainScreenState extends ConsumerState<MainScreen> {
       _selectedIndex = index;
 
       // Lazy loading
+      if (index == 0 && _tabs[0] == null) {
+        _tabs[0] = const HomeScreen();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _maybeCheckUpdateOnFirstHome();
+        });
+      }
       if (index == 1 && _tabs[1] == null) {
         _tabs[1] = const MapScreen();
       }
@@ -140,7 +147,13 @@ class _MainScreenState extends ConsumerState<MainScreen> {
   Future<bool> _onWillPop() async {
     // 홈 탭이 아니면 홈으로 이동
     if (_selectedIndex != 0) {
-      setState(() => _selectedIndex = 0);
+      setState(() {
+        _selectedIndex = 0;
+        _tabs[0] ??= const HomeScreen();
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _maybeCheckUpdateOnFirstHome();
+      });
       return false;
     }
 
@@ -152,6 +165,9 @@ class _MainScreenState extends ConsumerState<MainScreen> {
   Widget build(BuildContext context) {
     final bool isTab = _isTablet(context);
     final double maxScale = isTab ? 1.10 : 1.30;
+    // 지도 조작성이 중요한 지도(1) 탭과 내정보(3) 탭에서는 하단 배너를 숨기고,
+    // 홈(0)·알림(2) 탭에서만 유지(maintainState로 재요청 방지)
+    final bool showBottomBanner = _selectedIndex == 0 || _selectedIndex == 2;
 
     return ClampTextScale(
       max: maxScale,
@@ -172,12 +188,17 @@ class _MainScreenState extends ConsumerState<MainScreen> {
             child: IndexedStack(
               index: _selectedIndex,
               children: [
-                _tabs[0]!,
+                _tabs[0] ?? const SizedBox.shrink(),
                 _tabs[1] ?? const SizedBox.shrink(),
                 _tabs[2] ?? const SizedBox.shrink(),
                 _tabs[3] ?? const SizedBox.shrink(),
               ],
             ),
+          ),
+          Visibility(
+            visible: showBottomBanner,
+            maintainState: true,
+            child: const AnchoredBannerAdWidget(),
           ),
         ],
       ),

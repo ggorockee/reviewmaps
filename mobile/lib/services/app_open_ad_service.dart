@@ -138,13 +138,14 @@ class AppOpenAdService with WidgetsBindingObserver {
   /// 지금 앱 오프닝 광고를 보여줘도 되는 상태인지 (로드 여부와 무관)
   ///
   /// 보여줄 수 없을 때는 광고를 요청하지도 않아 버려지는 로드를 막는다.
+  /// 최소 간격(기본 4시간)이 지나지 않았거나 현재 표시 중이면 요청·표시하지 않는다.
   bool _isEligible() {
     // Remote Config로 끈 경우
     if (!RemoteConfigService().showAppOpenAd) return false;
 
-    // 세션당 1회 제한 또는 표시 중
-    if (_hasShownAdInSession || _isShowingAd) {
-      if (kDebugMode) print('[AppOpenAdService] 이미 세션에서 광고를 표시했음');
+    // 이미 전체화면 광고가 표시 중인 경우 중복 방지
+    if (_isShowingAd) {
+      if (kDebugMode) print('[AppOpenAdService] 이미 광고를 표시 중임');
       return false;
     }
 
@@ -228,12 +229,13 @@ class AppOpenAdService with WidgetsBindingObserver {
             _appOpenAd!.fullScreenContentCallback = FullScreenContentCallback(
               onAdShowedFullScreenContent: (ad) {
                 _isShowingAd = true;
+                _lastAdShownTime = DateTime.now();
                 if (kDebugMode) print('[AppOpenAdService] 광고 표시 시작');
               },
               onAdDismissedFullScreenContent: (ad) {
                 _isShowingAd = false;
                 ad.dispose();
-                // 세션당 1회만 보여주므로 여기서 다음 광고를 미리 받지 않음 (받아도 버려짐)
+                // 4시간 최소 간격이 지난 뒤 포그라운드 복귀 시점에 다음 광고를 로드한다
                 _clearAd();
 
                 if (kDebugMode) print('[AppOpenAdService] 광고 닫힘');

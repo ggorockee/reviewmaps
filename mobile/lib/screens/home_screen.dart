@@ -10,12 +10,14 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:mobile/screens/search_screen.dart';
+import 'package:mobile/services/app_open_ad_service.dart';
 import 'package:mobile/services/campaign_cache_manager.dart';
+import 'package:mobile/utils/ad_layout.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../ads/banner.dart';
 import '../models/store_model.dart';
 import '../widgets/experience_card.dart';
 import '../widgets/friendly.dart'; // ← ClampTextScale, showFriendlySnack 여기서 사용
@@ -67,20 +69,22 @@ List<Widget> buildChannelIcons(String? channelStr) {
 /// 외부 링크 열기 유틸
 /// - http/https 누락 시 https로 보정
 /// - 외부 브라우저 우선, 실패 시 인앱 시도
-/// - 배포: 로그 제거(조용히 실패)
+/// - 외부 페이지 방문 후 앱으로 돌아올 때 앱 오프닝 광고가 덮치지 않도록 억제
 Future<void> openLink(String raw) async {
-  try {
-    String s = raw.trim();
-    if (!s.startsWith('http://') && !s.startsWith('https://')) {
-      s = 'https://$s';
+  await AppOpenAdService().runWithoutResumeAd(() async {
+    try {
+      String s = raw.trim();
+      if (!s.startsWith('http://') && !s.startsWith('https://')) {
+        s = 'https://$s';
+      }
+      final uri = Uri.parse(Uri.encodeFull(s));
+      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        await launchUrl(uri);
+      }
+    } catch (_) {
+      // no-op: 필요 시 상위에서 스낵바 처리
     }
-    final uri = Uri.parse(Uri.encodeFull(s));
-    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-      await launchUrl(uri);
-    }
-  } catch (_) {
-    // no-op: 필요 시 상위에서 스낵바 처리
-  }
+  });
 }
 
 class HomeScreen extends StatefulWidget {
@@ -539,21 +543,17 @@ class _HomeScreenState extends State<HomeScreen> {
             controller: _mainScrollController,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
-              // 최상단 배너 광고: 콘텐츠와 함께 스크롤되어 위로 올리면 사라짐
-              const SliverToBoxAdapter(child: MyBannerAdWidget()),
-              // 공지 배너
-              // SliverToBoxAdapter(child: _buildNoticeBanner()),
-              SliverToBoxAdapter(child: SizedBox(height: 20.h)), // [ScreenUtil]
+              // 상단 배너는 MainScreen 하단 탭바 위 고정형 적응형 배너로 이동해 첫 화면 개방감 확보
+              SliverToBoxAdapter(child: SizedBox(height: 16.h)), // [ScreenUtil]
 
               // 가까운 체험단
               SliverToBoxAdapter(child: _buildNearestCampaignsSection()),
               SliverToBoxAdapter(child: SizedBox(height: 24.h)),
 
-              // 중단 네이티브 광고 (small 템플릿, 가까운 체험단과 추천 체험단 사이)
-              // 상단 배너와 형식이 달라 동일 광고 반복 노출을 피함
-              // 하단 여백을 margin에 포함해 로드 실패 시 여백까지 함께 접힘
+              // 중단 네이티브 광고 (MediaView 포함 medium 템플릿으로 대표 이미지·영상 소재 정상 표시)
               SliverToBoxAdapter(
                 child: NativeAdListItem(
+                  templateType: TemplateType.medium,
                   margin: EdgeInsets.only(left: 16.w, right: 16.w, bottom: 24.h),
                 ),
               ),
@@ -854,14 +854,17 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // 추천 그리드와 네이티브 광고를 조합하여 반환
-  // 20개 체험단마다 네이티브 광고 1개 삽입
+  // 첫 8개(4행) 뒤 첫 리스트형 네이티브 광고, 이후 14개(7행)마다 삽입
   List<Widget> _buildRecommendedGridWithAds() {
     final List<Widget> slivers = [];
-    const int itemsPerGrid = 20; // 2열 그리드: 20개 아이템
+    final chunks = AdSlotLayout.splitChunks(
+      dataCount: _visibleCampaigns.length,
+      firstChunkSize: 8,
+      repeatChunkSize: 14,
+    );
 
-    for (int i = 0; i < _visibleCampaigns.length; i += itemsPerGrid) {
-      final int endIndex = math.min(i + itemsPerGrid, _visibleCampaigns.length);
-      final List<Store> chunk = _visibleCampaigns.sublist(i, endIndex);
+    for (final (start, endIndex) in chunks) {
+      final List<Store> chunk = _visibleCampaigns.sublist(start, endIndex);
 
       // 체험단 그리드
       slivers.add(

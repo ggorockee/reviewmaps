@@ -5,7 +5,7 @@ import 'package:mobile/widgets/title_badge.dart';
 
 import '../const/colors.dart';
 import '../models/store_model.dart';
-import '../screens/home_screen.dart';
+import 'campaign_preview_sheet.dart';
 import 'deadline_chips.dart';
 
 class ExperienceCard extends StatelessWidget {
@@ -45,7 +45,9 @@ class ExperienceCard extends StatelessWidget {
     final double gapTitleOffer = dense ? 3.h : 4.h;
 
     return InkWell(
-      onTap: (store.contentLink ?? '').isEmpty ? null : () => openLink(store.contentLink!),
+      onTap: (store.contentLink ?? '').isEmpty
+          ? null
+          : () => CampaignPreviewSheet.show(context, store, source: 'experience_card'),
       child: SizedBox(
         width: width,
         child: Padding(

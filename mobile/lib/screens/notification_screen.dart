@@ -3,13 +3,15 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../services/keyword_service.dart';
 import '../services/fcm_service.dart';
 import '../models/keyword_models.dart';
 import '../const/colors.dart';
+import '../utils/ad_layout.dart';
+import '../widgets/campaign_preview_sheet.dart';
+import '../widgets/native_ad_widget.dart';
 import '../widgets/stay_availability_badge.dart';
-import 'home_screen.dart'; // buildChannelIcons, platformBadgeColor
+import 'home_screen.dart'; // buildChannelIcons, platformBadgeColor, openLink
 
 /// 체험단 알림 화면
 /// - 2개 탭: 키워드 관리, 알림 기록
@@ -1067,158 +1069,185 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen>
             ],
           ),
         ),
-        // 알림 목록 (슬라이드 삭제 기능)
+        // 알림 목록 (슬라이드 삭제 기능 + 일반 모드 시 3번째 항목 뒤 네이티브 광고)
         Expanded(
-          child: ListView.separated(
-            padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
-            itemCount: _alerts.length,
-            separatorBuilder: (context, index) => Divider(
-              height: 1,
-              thickness: 1,
-              color: Colors.grey.shade300,
-            ),
-            itemBuilder: (context, index) {
-              final alert = _alerts[index];
-              final isSelected = _selectedAlertIds.contains(alert.id);
+          child: Builder(
+            builder: (context) {
+              const layout = AdSlotLayout.compactFeed;
+              final int dataCount = _alerts.length;
+              final bool withAds = !_isSelectionMode;
+              final int totalCount =
+                  withAds ? layout.totalCount(dataCount) : dataCount;
 
-              // 선택 모드일 때는 Dismissible 없이 표시
-              if (_isSelectionMode) {
-                return InkWell(
-                  onTap: () => _toggleAlertSelection(alert.id),
-                  child: Container(
-                    color: isSelected ? const Color(0xFFEBF5FF) : Colors.white,
-                    padding: EdgeInsets.symmetric(horizontal: 16.w),
-                    child: Row(
-                      children: [
-                        // 체크박스
-                        Checkbox(
-                          value: isSelected,
-                          onChanged: (_) => _toggleAlertSelection(alert.id),
-                          activeColor: Theme.of(context).primaryColor,
+              return ListView.separated(
+                padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+                itemCount: totalCount,
+                separatorBuilder: (context, index) {
+                  if (withAds &&
+                      (layout.isAdIndex(index, dataCount) ||
+                          layout.isAdIndex(index + 1, dataCount))) {
+                    return const SizedBox.shrink();
+                  }
+                  return Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: Colors.grey.shade300,
+                  );
+                },
+                itemBuilder: (context, index) {
+                  if (withAds && layout.isAdIndex(index, dataCount)) {
+                    return Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8.h),
+                      child: const NativeAdListItem(margin: EdgeInsets.zero),
+                    );
+                  }
+
+                  final int alertIndex = withAds
+                      ? layout.dataIndexFor(index, dataCount)
+                      : index;
+                  final alert = _alerts[alertIndex];
+                  final isSelected = _selectedAlertIds.contains(alert.id);
+
+                  // 선택 모드일 때는 Dismissible 없이 표시
+                  if (_isSelectionMode) {
+                    return InkWell(
+                      onTap: () => _toggleAlertSelection(alert.id),
+                      child: Container(
+                        color: isSelected ? const Color(0xFFEBF5FF) : Colors.white,
+                        padding: EdgeInsets.symmetric(horizontal: 16.w),
+                        child: Row(
+                          children: [
+                            // 체크박스
+                            Checkbox(
+                              value: isSelected,
+                              onChanged: (_) => _toggleAlertSelection(alert.id),
+                              activeColor: Theme.of(context).primaryColor,
+                            ),
+                            SizedBox(width: 8.w),
+                            // 알림 카드 내용
+                            Expanded(
+                              child: _buildAlertCard(alert),
+                            ),
+                          ],
                         ),
-                        SizedBox(width: 8.w),
-                        // 알림 카드 내용
-                        Expanded(
-                          child: _buildAlertCard(alert),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }
-
-              // 일반 모드일 때는 Dismissible + 휴지통 아이콘
-              return Dismissible(
-                key: Key('alert_${alert.id}'),
-                direction: DismissDirection.endToStart,
-                onDismissed: (_) => _deleteAlert(alert, index),
-                confirmDismiss: (direction) async {
-                  if (!mounted) return false;
-
-                  // 삭제 확인 다이얼로그
-                  final result = await showDialog<bool>(
-                    context: context,
-                    builder: (context) => AlertDialog(
-                      backgroundColor: Colors.white,
-                      title: const Text('알림 삭제'),
-                      content: Text(
-                        "'${alert.keyword}' 알림을 삭제하시겠습니까?",
                       ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.of(context).pop(false),
-                          child: const Text(
-                            '취소',
-                            style: TextStyle(
-                              color: Color(0xFF6C7278),
-                            ),
+                    );
+                  }
+
+                  // 일반 모드일 때는 Dismissible + 휴지통 아이콘
+                  return Dismissible(
+                    key: Key('alert_${alert.id}'),
+                    direction: DismissDirection.endToStart,
+                    onDismissed: (_) => _deleteAlert(alert, alertIndex),
+                    confirmDismiss: (direction) async {
+                      if (!mounted) return false;
+
+                      // 삭제 확인 다이얼로그
+                      final result = await showDialog<bool>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          backgroundColor: Colors.white,
+                          title: const Text('알림 삭제'),
+                          content: Text(
+                            "'${alert.keyword}' 알림을 삭제하시겠습니까?",
                           ),
-                        ),
-                        TextButton(
-                          onPressed: () => Navigator.of(context).pop(true),
-                          child: const Text(
-                            '삭제',
-                            style: TextStyle(
-                              color: Colors.red,
-                              fontWeight: FontWeight.w600,
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.of(context).pop(false),
+                              child: const Text(
+                                '취소',
+                                style: TextStyle(
+                                  color: Color(0xFF6C7278),
+                                ),
+                              ),
                             ),
-                          ),
+                            TextButton(
+                              onPressed: () => Navigator.of(context).pop(true),
+                              child: const Text(
+                                '삭제',
+                                style: TextStyle(
+                                  color: Colors.red,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      );
+
+                      if (!mounted) return false;
+                      return result ?? false;
+                    },
+                    background: Container(
+                      alignment: Alignment.centerRight,
+                      padding: EdgeInsets.only(right: 20.w),
+                      color: Colors.red,
+                      child: Icon(
+                        Icons.delete,
+                        color: Colors.white,
+                        size: 28.sp,
+                      ),
+                    ),
+                    child: Container(
+                      color: Colors.white,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _buildAlertCard(alert),
+                          ),
+                          // 휴지통 아이콘 버튼
+                          IconButton(
+                            icon: Icon(
+                              Icons.delete_outline,
+                              color: Colors.red.withValues(alpha: 0.7),
+                              size: 20.sp,
+                            ),
+                            onPressed: () async {
+                              if (!mounted) return;
+
+                              final confirmed = await showDialog<bool>(
+                                context: context,
+                                builder: (context) => AlertDialog(
+                                  backgroundColor: Colors.white,
+                                  title: const Text('알림 삭제'),
+                                  content: Text(
+                                    "'${alert.keyword}' 알림을 삭제하시겠습니까?",
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.of(context).pop(false),
+                                      child: const Text(
+                                        '취소',
+                                        style: TextStyle(
+                                          color: Color(0xFF6C7278),
+                                        ),
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => Navigator.of(context).pop(true),
+                                      child: const Text(
+                                        '삭제',
+                                        style: TextStyle(
+                                          color: Colors.red,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+
+                              if (mounted && confirmed == true) {
+                                _deleteAlert(alert, alertIndex);
+                              }
+                            },
+                            tooltip: '삭제',
+                          ),
+                        ],
+                      ),
                     ),
                   );
-
-                  if (!mounted) return false;
-                  return result ?? false;
                 },
-                background: Container(
-                  alignment: Alignment.centerRight,
-                  padding: EdgeInsets.only(right: 20.w),
-                  color: Colors.red,
-                  child: Icon(
-                    Icons.delete,
-                    color: Colors.white,
-                    size: 28.sp,
-                  ),
-                ),
-                child: Container(
-                  color: Colors.white,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _buildAlertCard(alert),
-                      ),
-                      // 휴지통 아이콘 버튼
-                      IconButton(
-                        icon: Icon(
-                          Icons.delete_outline,
-                          color: Colors.red.withValues(alpha: 0.7),
-                          size: 20.sp,
-                        ),
-                        onPressed: () async {
-                          if (!mounted) return;
-
-                          final confirmed = await showDialog<bool>(
-                            context: context,
-                            builder: (context) => AlertDialog(
-                              backgroundColor: Colors.white,
-                              title: const Text('알림 삭제'),
-                              content: Text(
-                                "'${alert.keyword}' 알림을 삭제하시겠습니까?",
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.of(context).pop(false),
-                                  child: const Text(
-                                    '취소',
-                                    style: TextStyle(
-                                      color: Color(0xFF6C7278),
-                                    ),
-                                  ),
-                                ),
-                                TextButton(
-                                  onPressed: () => Navigator.of(context).pop(true),
-                                  child: const Text(
-                                    '삭제',
-                                    style: TextStyle(
-                                      color: Colors.red,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-
-                          if (mounted && confirmed == true) {
-                            _deleteAlert(alert, index);
-                          }
-                        },
-                        tooltip: '삭제',
-                      ),
-                    ],
-                  ),
-                ),
               );
             },
           ),
@@ -1288,9 +1317,15 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen>
             ),
           );
         } else {
-          // 정상 캠페인인 경우 읽음 처리 후 링크 열기
+          // 정상 캠페인인 경우 읽음 처리 후 인앱 요약 시트 표시
           _markAlertAsRead(alert);
-          _openCampaignLink(alert.campaignContentLink);
+          await CampaignPreviewSheet.show(
+            context,
+            alert.toStore(),
+            matchedKeyword: alert.keyword,
+            address: alert.campaignAddress,
+            source: 'notification_alert',
+          );
         }
       },
       child: Container(
@@ -1547,16 +1582,6 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen>
         ),
       ],
     );
-  }
-
-  /// 캠페인 링크 열기
-  Future<void> _openCampaignLink(String? link) async {
-    if (link == null || link.isEmpty) return;
-
-    final uri = Uri.parse(link);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
   }
 
   /// 새 알림 여부 (24시간 이내)

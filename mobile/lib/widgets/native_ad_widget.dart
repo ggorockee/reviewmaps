@@ -1,33 +1,35 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/const/colors.dart';
 import 'package:mobile/services/consent_service.dart';
 import 'package:mobile/services/remote_config_service.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../services/ad_service.dart';
 
-/// 네이티브 광고 위젯 (small 템플릿)
+/// 네이티브 광고 위젯 (small / medium 템플릿 지원)
 /// ============================================================
-/// 리스트나 피드 사이에 얇은 띠 형태로 삽입되는 네이티브 광고
-///
-/// ✅ 정책 준수:
-/// - 템플릿 자체에 "광고" 표시(Ad attribution) 포함
-/// - small 템플릿 권장 크기(폭 320dp 이상, 높이 90~200dp) 안에서 표시해
-///   광고 이미지가 잘리거나 찌그러지지 않도록 함
-/// - 콘텐츠와 시각적으로 구분 (테두리 카드)
-///
-/// ✅ 안정성:
-/// - 스크롤로 화면 밖에 나가도 광고를 유지 (재요청 방지, keep-alive)
-/// - 로딩 중에는 자리를 확보해 광고 등장 시 화면이 밀리지 않도록 함
-/// - 로드 실패 시 자리를 접어 빈 공간을 남기지 않음
-/// - 위젯 dispose 이후 setState 호출 방지 (mounted 확인)
+/// - 리스트나 바텀시트에는 얇은 small 템플릿(110dp) 사용
+/// - 홈 피드 섹션 구분 지면에는 MediaView가 포함된 medium 템플릿(300dp)을 사용해
+///   대표 이미지·동영상 소재 누락 경고 없이 고단가 입찰 수용
 /// ============================================================
 class NativeAdWidget extends StatefulWidget {
   final EdgeInsetsGeometry? margin;
+  final TemplateType templateType;
 
-  const NativeAdWidget({super.key, this.margin});
+  const NativeAdWidget({
+    super.key,
+    this.margin,
+    this.templateType = TemplateType.small,
+  });
 
   /// small 템플릿 표시 높이 (dp) - 권장 범위 90~200dp 안의 값
   static const double adHeight = 110;
+
+  /// medium 템플릿 표시 높이 (dp) - MediaView(>=120x120dp) + 본문 + CTA 포함 권장 높이
+  static const double mediumAdHeight = 300;
+
+  double get resolvedHeight =>
+      templateType == TemplateType.medium ? mediumAdHeight : adHeight;
 
   @override
   State<NativeAdWidget> createState() => _NativeAdWidgetState();
@@ -58,6 +60,7 @@ class _NativeAdWidgetState extends State<NativeAdWidget>
     // Remote Config로 끈 경우 요청하지 않음 (_nativeAd가 null이라 자리도 접힘)
     if (!RemoteConfigService().showNativeAd) return;
     final String adUnitId = _adService.nativeAdId;
+    final bool isMedium = widget.templateType == TemplateType.medium;
 
     final ad = NativeAd(
       adUnitId: adUnitId,
@@ -73,7 +76,7 @@ class _NativeAdWidgetState extends State<NativeAdWidget>
 
           _adService.logUserAction('native_ad_loaded', {
             'ad_unit_id': adUnitId,
-            'template': 'small',
+            'template': isMedium ? 'medium' : 'small',
           });
         },
         onAdFailedToLoad: (ad, error) {
@@ -93,12 +96,12 @@ class _NativeAdWidgetState extends State<NativeAdWidget>
         },
       ),
       nativeTemplateStyle: NativeTemplateStyle(
-        templateType: TemplateType.small,
+        templateType: widget.templateType,
         mainBackgroundColor: Colors.white,
         cornerRadius: 12.0,
         callToActionTextStyle: NativeTemplateTextStyle(
           textColor: Colors.white,
-          backgroundColor: Colors.blue,
+          backgroundColor: primaryColor,
           style: NativeTemplateFontStyle.bold,
           size: 13.0,
         ),
@@ -146,7 +149,7 @@ class _NativeAdWidgetState extends State<NativeAdWidget>
 
     return Container(
       width: double.infinity,
-      height: NativeAdWidget.adHeight,
+      height: widget.resolvedHeight,
       margin: widget.margin ?? EdgeInsets.symmetric(horizontal: 16.w),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -163,16 +166,23 @@ class _NativeAdWidgetState extends State<NativeAdWidget>
 }
 
 /// 리스트 아이템 형태의 네이티브 광고
-/// 홈/캠페인 목록/검색 결과 리스트 사이에 삽입되는 small 네이티브 광고
 class NativeAdListItem extends StatelessWidget {
   /// 부모가 이미 좌우 패딩을 가진 경우(예: ListView padding) EdgeInsets.zero 전달
   /// (small 템플릿 최소 폭 320dp 확보 목적)
   final EdgeInsetsGeometry? margin;
+  final TemplateType templateType;
 
-  const NativeAdListItem({super.key, this.margin});
+  const NativeAdListItem({
+    super.key,
+    this.margin,
+    this.templateType = TemplateType.small,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return NativeAdWidget(margin: margin);
+    return NativeAdWidget(
+      margin: margin,
+      templateType: templateType,
+    );
   }
 }

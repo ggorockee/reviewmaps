@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ggorockee/reviewmaps/go-scraper/internal/catfill"
 	"github.com/ggorockee/reviewmaps/go-scraper/internal/config"
 	"github.com/ggorockee/reviewmaps/go-scraper/internal/db"
 	"github.com/ggorockee/reviewmaps/go-scraper/internal/logger"
@@ -457,6 +458,14 @@ func (s *Scraper) Enrich(ctx context.Context, parsedData []models.Campaign) ([]m
 
 	log.Infof("Enrich 완료: %d건 처리 (CacheHit: %d, API: %d, Geocode: %d)",
 		stats.Total, stats.CacheHit, stats.APICalled, stats.Geocoded)
+
+	// 보강을 건너뛴 방문형(목록에 좌표가 있던 공고)도 장소 검색 캐시의 카테고리로 채움 (API 호출 없음)
+	if fill, err := catfill.Fill(ctx, s.DB, enrichedData); err != nil {
+		log.Warnf("캐시 카테고리 채우기 실패 (수집은 계속): %v", err)
+	} else if fill.Candidates > 0 {
+		log.Infof("캐시 카테고리 채우기: 대상 %d, 캐시 있음 %d, 채움 %d, 매핑 없는 원문 %d",
+			fill.Candidates, fill.CacheFound, fill.Filled, len(fill.Unmapped))
+	}
 
 	return enrichedData, nil
 }

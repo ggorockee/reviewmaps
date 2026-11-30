@@ -178,7 +178,7 @@ type coverageRow struct {
 	NoCategoryPct float64 `json:"no_category_ratio"`
 }
 
-// categoryCoverage 카테고리 없는 활성 캠페인 비율 (출처별 + 전체)
+// categoryCoverage 카테고리 없는 방문형 캠페인 비율 (출처별 + 전체)
 func (h *handlers) categoryCoverage(c *fiber.Ctx) error {
 	rows, err := coverage(h.db.DB)
 	if err != nil {
@@ -197,7 +197,9 @@ func coverage(db *gorm.DB) ([]coverageRow, error) {
 		Total      int64
 		NoCategory int64
 	}
-	err := db.Model(&models.Campaign{}).
+	// 카테고리는 네이버 장소 분류로 정하므로 매장이 있는 방문형만 센다.
+	// 배송형·기자단은 장소가 없어 원래 카테고리가 없고, 넣으면 비율이 실제보다 높게 보인다 (2026-12-01).
+	err := db.Model(&models.Campaign{}).Where("campaign_type = ?", "방문형").
 		Select("source, COUNT(*) AS total, SUM(CASE WHEN category_id IS NULL THEN 1 ELSE 0 END) AS no_category").
 		Group("source").Scan(&raw).Error
 	if err != nil {

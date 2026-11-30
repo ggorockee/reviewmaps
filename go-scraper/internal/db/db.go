@@ -639,6 +639,63 @@ func (db *DB) FindMappedCategoryID(ctx context.Context, rawCategoryID int64) (*i
 	return &mappedID, nil
 }
 
+// CachedCategoryTexts 제목 → 장소 검색 캐시의 카테고리 원문. 카테고리는 잘 바뀌지 않아 기간 제한 없이 읽는다.
+// 제목이 많아 1000개씩 묶어 조회한다 (catfill).
+func (db *DB) CachedCategoryTexts(ctx context.Context, titles []string) (map[string]string, error) {
+	out := make(map[string]string, len(titles))
+	const chunk = 1000
+	for start := 0; start < len(titles); start += chunk {
+		end := start + chunk
+		if end > len(titles) {
+			end = len(titles)
+		}
+		hashes := make([][]byte, 0, end-start)
+		for _, t := range titles[start:end] {
+			hashes = append(hashes, sha1Hash(t))
+		}
+		rows, err := db.Pool.Query(ctx, `
+			SELECT title, category FROM local_search_cache
+			WHERE title_hash = ANY($1) AND category IS NOT NULL AND category <> ''`, hashes)
+		if err != nil {
+			return nil, fmt.Errorf("failed to query cached categories: %w", err)
+		}
+		for rows.Next() {
+			var title, category string
+			if err := rows.Scan(&title, &category); err != nil {
+				rows.Close()
+				return nil, fmt.Errorf("failed to scan cached category: %w", err)
+			}
+			out[title] = category
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, fmt.Errorf("failed to read cached categories: %w", err)
+		}
+	}
+	return out, nil
+}
+
+// CategoryMappingsByText 원본 카테고리 문구 → 표준 카테고리 ID (catfill)
+func (db *DB) CategoryMappingsByText(ctx context.Context) (map[string]int64, error) {
+	rows, err := db.Pool.Query(ctx, `
+		SELECT r.raw_text, m.standard_category_id
+		FROM category_mappings m JOIN raw_categories r ON r.id = m.raw_category_id`)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query category mappings: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]int64{}
+	for rows.Next() {
+		var text string
+		var id int64
+		if err := rows.Scan(&text, &id); err != nil {
+			return nil, fmt.Errorf("failed to scan category mapping: %w", err)
+		}
+		out[text] = id
+	}
+	return out, rows.Err()
+}
+
 // sha1Hash SHA1 해시 생성
 func sha1Hash(s string) []byte {
 	h := sha1.New()

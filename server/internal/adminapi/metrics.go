@@ -14,7 +14,7 @@ import (
 // CategoryCollector exposes category mapping health (계획 C-4, 원칙 2: 매핑이 다시 조용히 밀리지 않게).
 //
 //	reviewmaps_raw_categories_unmapped                  미매핑 원본 카테고리 수
-//	reviewmaps_campaigns_uncategorized_ratio{source}    카테고리 없는 활성 캠페인 비율 (source="전체" 포함)
+//	reviewmaps_campaigns_uncategorized_ratio{source}    카테고리 없는 방문형 캠페인 비율 (source="전체" 포함, 배송형·기자단 제외)
 //	reviewmaps_campaigns_active{source}                 활성 캠페인 수
 //
 // DB 조회는 최대 5분에 한 번만 하고 그 사이 수집 요청에는 마지막 값을 돌려준다.
@@ -36,7 +36,7 @@ func NewCategoryCollector(db *gorm.DB) *CategoryCollector {
 	return &CategoryCollector{
 		db:       db,
 		unmapped: prometheus.NewDesc("reviewmaps_raw_categories_unmapped", "Raw categories without a category mapping", nil, nil),
-		ratio:    prometheus.NewDesc("reviewmaps_campaigns_uncategorized_ratio", "Share of active campaigns without a category", []string{"source"}, nil),
+		ratio:    prometheus.NewDesc("reviewmaps_campaigns_uncategorized_ratio", "Share of visit-type campaigns without a category", []string{"source"}, nil),
 		active:   prometheus.NewDesc("reviewmaps_campaigns_active", "Active (not soft-deleted) campaigns", []string{"source"}, nil),
 	}
 }

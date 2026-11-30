@@ -109,10 +109,10 @@ const cards = computed(() => {
       <UCard>
         <template #header>
           <div class="font-semibold">
-            출처별 카테고리 없는 캠페인
+            출처별 카테고리 없는 방문형 캠페인
           </div>
           <div class="text-xs text-muted">
-            카테고리가 없으면 앱의 카테고리 필터에 나오지 않습니다. 매핑하면 다음 수집(매일 새벽)부터 반영됩니다.
+            카테고리가 없으면 앱의 카테고리 필터에 나오지 않습니다. 매핑하면 다음 수집(매일 새벽)부터 반영됩니다. 배송형·기자단은 매장이 없어 세지 않습니다.
           </div>
         </template>
         <UTable

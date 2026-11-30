@@ -331,6 +331,36 @@ func TestCampaignSoftDeleteRestore(t *testing.T) {
 	}
 }
 
+func TestCategoryCoverageCountsVisitCampaignsOnly(t *testing.T) {
+	e := newEnv(t)
+	tok := e.login(t)
+	now := time.Now()
+	cat := models.Category{Name: "맛집", DisplayOrder: 1, CreatedAt: now}
+	e.db.Create(&cat)
+	src, visit, delivery := "inflexer", "방문형", "배송형"
+	for _, c := range []models.Campaign{
+		{Platform: "a", Company: "방문1", Offer: "o", Source: &src, CampaignType: &visit, CategoryID: &cat.ID, CreatedAt: now, UpdatedAt: now},
+		{Platform: "a", Company: "방문2", Offer: "o", Source: &src, CampaignType: &visit, CreatedAt: now, UpdatedAt: now},
+		{Platform: "a", Company: "배송1", Offer: "o", Source: &src, CampaignType: &delivery, CreatedAt: now, UpdatedAt: now},
+		{Platform: "a", Company: "배송2", Offer: "o", Source: &src, CampaignType: &delivery, CreatedAt: now, UpdatedAt: now},
+	} {
+		c := c
+		e.db.Create(&c)
+	}
+	_, body, _ := e.do(t, "GET", "/admin/v1/categories/coverage", nil, tok)
+	var res struct {
+		BySource []struct {
+			Source     string `json:"source"`
+			Total      int64  `json:"total"`
+			NoCategory int64  `json:"no_category"`
+		} `json:"by_source"`
+	}
+	json.Unmarshal([]byte(body), &res)
+	if len(res.BySource) != 2 || res.BySource[0].Source != "전체" || res.BySource[0].Total != 2 || res.BySource[0].NoCategory != 1 {
+		t.Fatalf("coverage: %s", body)
+	}
+}
+
 func TestRawCategorySuggestionsAndBulkMapping(t *testing.T) {
 	e := newEnv(t)
 	tok := e.login(t)

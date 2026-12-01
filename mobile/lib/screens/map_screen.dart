@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:flutter_naver_map/flutter_naver_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -76,6 +77,18 @@ List<Widget> buildChannelIcons(String? channelStr, {double size = 16}) {
   }).toList();
 }
 
+/// 같은 좌표(소수 6자리)의 체험단을 묶는다. 좌표가 없는 체험단은 핀을 만들지 않는다.
+/// 순서는 입력(정렬된 목록) 순서를 따른다.
+Map<String, List<Store>> groupStoresByPosition(List<Store> stores) {
+  final groups = <String, List<Store>>{};
+  for (final s in stores) {
+    if (s.lat == null || s.lng == null) continue;
+    final key = '${s.lat!.toStringAsFixed(6)},${s.lng!.toStringAsFixed(6)}';
+    groups.putIfAbsent(key, () => []).add(s);
+  }
+  return groups;
+}
+
 class MapScreen extends ConsumerStatefulWidget {
   final bool autoSearchOnReady;
 
@@ -98,8 +111,25 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   double? _lastPanelHeight;          // 실제 픽셀 높이 저장
 
   static const double _itemMinHeight = 108.0;
-  // 핸들(_panelMin=40) + 정렬칩 영역(대략)
-  static const double _panelHeaderExtra = 56.0;
+  // 건수 줄(28) + 정렬칩 영역(대략 56)
+  static const double _countRowHeight = 28.0;
+  static const double _panelHeaderExtra = 56.0 + _countRowHeight;
+
+  // 패널 위치는 화면 전체를 다시 그리지 않고 이 값만 바꾼다.
+  // (끌 때마다 setState로 지도 옵션까지 바꾸면 iOS에서 지도와 목록이 같은 스레드에서 다시 그려져 목록이 늦게 나옴)
+  final ValueNotifier<double> _panelPosNotifier = ValueNotifier<double>(0.0);
+
+  // 지도 영역 크기 (눈에 보이는 범위 계산용)
+  Size _mapSize = Size.zero;
+
+  // 핀을 눌러 고른 위치의 체험단 (null이면 검색 결과 전체)
+  List<Store>? _pinSelection;
+  int _pinCount = 0; // 지도에 찍은 핀(위치) 수
+
+  // 패널을 누른 직후 지도·핀 탭이 함께 들어오면 무시 (패널 아래 핀이 눌려 목록이 바뀌는 것 방지)
+  DateTime _lastPanelTouch = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _panelTouchedRecently() =>
+      DateTime.now().difference(_lastPanelTouch) < const Duration(milliseconds: 500);
 
 
  // 살짝만 올라와도 열린 걸로 간주
@@ -122,7 +152,6 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   // 중복 선언된 _panelPos 제거 (위에서 이미 선언됨)
   static const double _panelMin = 40.0;      // 패널 최소 높이(핸들)
   double _panelMax = 600.0;                  // 패널 최대 높이(화면에 따라 동적 조정)
-  double _mapBottomPadding = 80.0;           // 지도 하단 패딩(패널/버튼 등 UI 요소 고려)
 
   // 초기 카메라
   static const double _initialLat = 37.6345;
@@ -138,10 +167,6 @@ class _MapScreenState extends ConsumerState<MapScreen> {
 
   Timer? _emptyMessageTimer;
 
-   // 이동 끝나면 자동검색할지
-  // 제스처(손가락) 말고 코드로 움직인 건지
-  bool _isCameraMoving = false;
-  // 손가락 드래그인지
   bool _moveByProgram = false;      // 검색 등으로 코드가 카메라를 움직였는지
   // bool _lastMoveByGesture = false;  // 손가락 드래그인지
   int _searchSeq = 0;               // 검색 시퀀스(경쟁 방지)
@@ -351,13 +376,13 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     if (!_mapReady) { showFriendlySnack(context, '지도를 준비 중이에요. 잠시만요 🧭'); return; }
     if (_searchInFlight) return; // 중복 막기
 
-    _searchInFlight = true;
+    if (mounted) setState(() => _searchInFlight = true);
     final int mySeq = ++_searchSeq; // 내 시퀀스
 
     try {
       _naverController.setLocationTrackingMode(NLocationTrackingMode.none);
 
-      final b = await _naverController.getContentBounds(withPadding: true);
+      final b = await _visibleBounds();
       final service = ref.read(campaignServiceProvider);
 
       // 거리순이 아닌 경우에만 서버에서 정렬, 거리순은 클라이언트에서 처리
@@ -390,22 +415,29 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       // 정렬 적용
       _applySorting(storesInBounds);
 
+      final groups = groupStoresByPosition(storesInBounds);
+
       setState(() {
         _allStoresInView
           ..clear()
           ..addAll(storesInBounds);
         _displayedStores = _allStoresInView;
+        _pinSelection = null;
+        _pinCount = groups.length;
       });
 
+      // 같은 좌표의 체험단은 핀 하나로 묶고 개수를 표시 (핀 수와 목록 수가 달라 보이던 문제)
       await _naverController.clearOverlays(type: NOverlayType.marker);
-      final overlays = storesInBounds.map<NAddableOverlay>((s) {
-        final m = NMarker(id: 'camp_${s.id}', position: NLatLng(s.lat ?? _initialLat, s.lng ?? _initialLng));
-        m.setOnTapListener((_) {
-          setState(() {
-            _displayedStores = [s];
-          });
-          if (panelController.isPanelClosed) panelController.open();
-        });
+      final overlays = groups.entries.map<NAddableOverlay>((e) {
+        final first = e.value.first;
+        final m = NMarker(
+          id: 'pin_${e.key}',
+          position: NLatLng(first.lat!, first.lng!),
+          caption: e.value.length > 1
+              ? NOverlayCaption(text: '${e.value.length}개', textSize: 12, color: primaryColor, haloColor: Colors.white)
+              : null,
+        );
+        m.setOnTapListener((_) => _selectPin(e.value));
         return m;
       }).toSet();
       await _naverController.addOverlayAll(overlays);
@@ -461,7 +493,55 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       }
     } finally {
       _searchInFlight = false;
+      if (mounted) setState(() {});
     }
+  }
+
+  /// 지금 눈에 보이는 지도 범위: 위 카테고리 줄 아래부터 패널 위까지.
+  /// 가려진 곳의 체험단이 목록에만 나오지 않도록 화면 좌표로 계산한다 (회전·기울임도 네 귀퉁이로 처리).
+  Future<NLatLngBounds> _visibleBounds() async {
+    if (_mapSize.isEmpty) {
+      return _naverController.getContentBounds(withPadding: true);
+    }
+    final double top = _categoryBarHeight(context);
+    // 핀 아이콘은 위치 위로 그려지므로 패널 경계 바로 위(약 24)의 핀은 반쯤 가려짐 → 그만큼 빼고 셈
+    final double bottom = (_mapSize.height - _currentPanelHeight() - 24).clamp(top + 40, _mapSize.height);
+    final corners = await Future.wait([
+      _naverController.screenLocationToLatLng(NPoint(0, top)),
+      _naverController.screenLocationToLatLng(NPoint(_mapSize.width, top)),
+      _naverController.screenLocationToLatLng(NPoint(0, bottom)),
+      _naverController.screenLocationToLatLng(NPoint(_mapSize.width, bottom)),
+    ]);
+    return NLatLngBounds.from(corners);
+  }
+
+  double _categoryBarHeight(BuildContext context) => t(context, 36.0.h, 44.0.h);
+
+  /// 핀을 누르면 그 위치의 체험단만 목록에 보여 준다. 지도 빈 곳을 누르거나 '전체 보기'로 되돌린다.
+  void _selectPin(List<Store> stores) {
+    if (_panelTouchedRecently()) return;
+    setState(() {
+      _pinSelection = stores;
+      _displayedStores = stores;
+    });
+    if (panelController.isAttached && _panelPos < 0.05) {
+      _animatePanelToListPeek();
+    }
+  }
+
+  void _clearPinSelection() {
+    if (_pinSelection == null) return;
+    setState(() {
+      _pinSelection = null;
+      _displayedStores = _allStoresInView;
+    });
+  }
+
+  @override
+  void dispose() {
+    _panelPosNotifier.dispose();
+    _emptyMessageTimer?.cancel();
+    super.dispose();
   }
 
 
@@ -516,7 +596,9 @@ class _MapScreenState extends ConsumerState<MapScreen> {
         ),
         body: Stack(
           children: [
-            Container(
+            LayoutBuilder(builder: (context, constraints) {
+              _mapSize = constraints.biggest;
+              return Container(
               color: Colors.white,
               child: NaverMap(
                 onMapReady: (controller) async {
@@ -548,14 +630,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                     }
                   }
                 },
-                onCameraChange: (reason, isAnimated) {
-                  _isCameraMoving = true;
-                  // setState(() {}); // 버튼 disabled 반영 (선택)
-                },
                 onCameraIdle: () {
-                  _isCameraMoving = false;
-                  if (mounted) setState(() {});
-
                   // 💡 사용자가 직접 움직였을 땐 아무 것도 하지 않는다.
                   // 💡 프로그램적으로 움직였을 때만 자동검색 실행
                   if (_moveByProgram) {
@@ -570,6 +645,8 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                   }
                 },
                 onMapTapped: (NPoint point, NLatLng latLng) async {
+                  if (_panelTouchedRecently()) return;
+                  _clearPinSelection();
                   if (!panelController.isAttached) return;
                   if (_displayedStores.isNotEmpty) {
                     await _animatePanelToSlightPeek(); // 대기높이로 올리기
@@ -590,10 +667,14 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                   scrollGesturesEnable: true,
                   tiltGesturesEnable: true,
                   zoomGesturesEnable: true,
-                  contentPadding: EdgeInsets.only(bottom: _mapBottomPadding),
+                  // 여백은 고정: 패널을 끌 때마다 바꾸면 iOS에서 지도가 매번 다시 그려져 버벅임
+                  contentPadding: EdgeInsets.only(top: _categoryBarHeight(context)),
+                  // 로고는 패널에 가리지 않도록 위쪽(카테고리 줄 아래)에 둠
+                  logoAlign: NLogoAlign.leftTop,
                 ),
               ),
-            ),
+            );
+            }),
 
             // if (_isPanelOpen)
             //   Positioned.fill(
@@ -630,23 +711,9 @@ class _MapScreenState extends ConsumerState<MapScreen> {
 
               boxShadow: const <BoxShadow>[],
               panelSnapping: false,     // 스냅 비활성화하여 maxHeight 제한이 제대로 작동하도록
-              onPanelSlide: (pos) async {
-                // setState(() {
-                //   _panelPos = pos;
-                //   _mapBottomPadding = 80.0 + (_panelMax - _panelMin) * pos;
-                // });
-                final p = double.parse(pos.toStringAsFixed(2));
-                if ((p - _panelPos).abs() < 0.03) return; // 3% 이내 변화는 무시
-                setState(() {
-                  _panelPos = p;
-                  _mapBottomPadding = 80.0 + (_panelMax - _panelMin) * p;
-                });
-
-                // try {
-                //   await _naverController.updateContentPadding(
-                //     EdgeInsets.only(bottom: _mapBottomPadding),
-                //   );
-                // } catch (_) {}
+              onPanelSlide: (pos) {
+                _panelPos = pos;
+                _panelPosNotifier.value = pos;
               },
             ),
             Positioned(
@@ -664,15 +731,23 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                     minWidth: _isTablet(context) ? 100.w : 100.w,
                     minHeight: _isTablet(context) ? 30.h  : 30.h,
                   ),
+                  // 지도가 움직이는 동안 비활성화하던 것을 없앰: iOS는 '이동 끝' 신호가 빠질 수 있어
+                  // 버튼이 회색 반투명(사라진 것처럼)으로 남던 문제
                   child: ElevatedButton.icon(
-                    onPressed: _isCameraMoving ? null : () {
+                    onPressed: () {
                       _rememberPanelPosition(); // 현재 패널 위치 저장
                       _searchInCurrentViewport(programmatic: false, shouldOpenPanel: false);
                     },
-                    icon: Icon(
-                      Icons.refresh,
-                      size: _isTablet(context) ? 11.sp : 18.sp,
-                    ),
+                    icon: _searchInFlight
+                        ? SizedBox(
+                            width: _isTablet(context) ? 11.sp : 16.sp,
+                            height: _isTablet(context) ? 11.sp : 16.sp,
+                            child: const CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : Icon(
+                            Icons.refresh,
+                            size: _isTablet(context) ? 11.sp : 18.sp,
+                          ),
                     label: Text(
                       '이 위치로 검색',
                       style: TextStyle(
@@ -729,9 +804,13 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               ),
             ),
 
-            Positioned(
-              right: t(context, 16.0.h, 24.0.h),
-              bottom: 4.h + _currentPanelHeight(),
+            ValueListenableBuilder<double>(
+              valueListenable: _panelPosNotifier,
+              builder: (context, pos, child) => Positioned(
+                right: t(context, 16.0.h, 24.0.h),
+                bottom: 4.h + _panelMin + (_panelMax - _panelMin) * pos,
+                child: child!,
+              ),
               child: FloatingActionButton(
                 heroTag: 'myLoc',
                 onPressed: _goToMyLocation,
@@ -751,7 +830,12 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   Widget _buildPanel() {
     return LayoutBuilder(
       builder: (context, constraints) {
-        return Container(
+        // RepaintBoundary: 패널 내용은 항상 최대 높이로 한 번 그려 두고, 끌 때는 그 그림을 올리기만 한다
+        // (iOS에서 패널을 올리면 흰 배경만 먼저 오고 목록이 늦게 따라오던 문제)
+        return RepaintBoundary(
+          child: Listener(
+          onPointerDown: (_) => _lastPanelTouch = DateTime.now(),
+          child: Container(
           decoration: const BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.only(
@@ -775,6 +859,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                   ),
                 ),
               ),
+              _buildCountRow(),
               // 통일된 정렬 필터
               SortFilterWidget(
                 currentSort: MapSortHelper.fromString(_currentSortOrder),
@@ -829,20 +914,23 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                         builder: (context) {
                           const layout = AdSlotLayout.compactFeed;
                           final int dataCount = _displayedStores.length;
-                          final int totalCount = layout.totalCount(dataCount);
+                          // iOS: 지도(네이티브 화면) 위 패널 목록 안에 광고(네이티브 화면)를 또 넣으면
+                          // 스크롤할 때마다 둘을 함께 다시 그려 목록이 늦게 나옴 → 지도 패널에서는 광고 제외
+                          final bool withAds = !Platform.isIOS;
+                          final int totalCount = withAds ? layout.totalCount(dataCount) : dataCount;
 
                           return ListView.separated(
                             padding: EdgeInsets.only(bottom: 12.h),
                             itemCount: totalCount,
                             itemBuilder: (context, index) {
-                              if (layout.isAdIndex(index, dataCount)) {
+                              if (withAds && layout.isAdIndex(index, dataCount)) {
                                 return Padding(
                                   padding: EdgeInsets.symmetric(vertical: 6.h),
                                   child: const NativeAdListItem(),
                                 );
                               }
                               final store = _displayedStores[
-                                  layout.dataIndexFor(index, dataCount)];
+                                  withAds ? layout.dataIndexFor(index, dataCount) : index];
                               return StoreListItem(
                                 store: store,
                                 onTap: () => CampaignPreviewSheet.show(
@@ -853,8 +941,9 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                               );
                             },
                             separatorBuilder: (context, index) {
-                              if (layout.isAdIndex(index, dataCount) ||
-                                  layout.isAdIndex(index + 1, dataCount)) {
+                              if (withAds &&
+                                  (layout.isAdIndex(index, dataCount) ||
+                                      layout.isAdIndex(index + 1, dataCount))) {
                                 return const SizedBox.shrink();
                               }
                               return Divider(
@@ -869,8 +958,48 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               ),
             ],
           ),
+          ),
+          ),
         );
       },
+    );
+  }
+
+  /// 목록 건수와 지도 핀 수를 함께 보여 준다. 핀을 골랐으면 전체로 돌아가는 버튼.
+  Widget _buildCountRow() {
+    final bool selected = _pinSelection != null;
+    final String text = selected
+        ? '선택한 위치의 체험단 ${_pinSelection!.length}개'
+        : _allStoresInView.isEmpty
+            ? ''
+            : '체험단 ${_allStoresInView.length}개 · 지도 위치 $_pinCount곳';
+    return SizedBox(
+      height: _countRowHeight,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16.w),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12.sp, color: Colors.grey[700], fontWeight: FontWeight.w600),
+              ),
+            ),
+            if (selected)
+              TextButton(
+                onPressed: _clearPinSelection,
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.symmetric(horizontal: 8.w),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text('전체 ${_allStoresInView.length}개 보기', style: TextStyle(fontSize: 12.sp)),
+              ),
+          ],
+        ),
+      ),
     );
   }
 

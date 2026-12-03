@@ -352,6 +352,47 @@ func TestRunDetail_ListsEachCategoryAndFetchesAll(t *testing.T) {
 	}
 }
 
+func TestListDetailTargets_MissingCategoryTitleWhenFilteredByID(t *testing.T) {
+	r := rc("s")
+	r.DetailCategoryIDs = []string{"travel-id"}
+	s := newDetailScraper(t, r, newMemStore(), nil, nil)
+	s.listPage = func(_ context.Context, categoryID string, page, _ int) ([]map[string]interface{}, error) {
+		if page > 0 {
+			return nil, nil
+		}
+		return []map[string]interface{}{
+			{"id": 1, "status": "SELECT"},                        // category 필드 없음 → 통과
+			{"id": 2, "status": "PROGRESS"},                      // 모집 종료 → 제외
+			{"id": 3, "status": "SELECT", "categoryTitle": "여행"}, // 명시된 대상 카테고리 → 통과
+			{"id": 4, "status": "SELECT", "categoryTitle": "맛집"}, // 다른 카테고리 → 제외
+		}, nil
+	}
+
+	targets, listed, err := s.listDetailTargets(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if listed != 4 {
+		t.Fatalf("목록 건수: got %d, want 4", listed)
+	}
+	if len(targets) != 2 || targets[0].ID != 1 || targets[1].ID != 3 {
+		t.Fatalf("categoryId 필터 시 categoryTitle 누락 SELECT도 대상이어야 함: %+v", targets)
+	}
+
+	// categoryId가 비어 있으면(전체 목록) categoryTitle 누락 건은 여전히 제외해야 함
+	rAll := rc("s")
+	rAll.DetailCategoryIDs = nil
+	sAll := newDetailScraper(t, rAll, newMemStore(), nil, nil)
+	sAll.listPage = s.listPage
+	targetsAll, _, err := sAll.listDetailTargets(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(targetsAll) != 1 || targetsAll[0].ID != 3 {
+		t.Fatalf("전체 목록에서는 categoryTitle 없는 건 제외: %+v", targetsAll)
+	}
+}
+
 func TestAppendCategoryPages(t *testing.T) {
 	s := newDetailScraper(t, rc(""), newMemStore(), nil, nil)
 	pages := [][]map[string]interface{}{

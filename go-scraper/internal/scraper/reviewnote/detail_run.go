@@ -163,8 +163,15 @@ func (s *Scraper) listDetailTargets(ctx context.Context) ([]detailTarget, int, e
 				id, _ := raw["id"].(int)
 				status, _ := raw["status"].(string)
 				category, _ := raw["categoryTitle"].(string)
-				if id == 0 || seen[id] || status != "SELECT" || !contains(cfg.DetailCategories, category) {
+				if id == 0 || seen[id] || status != "SELECT" {
 					continue
+				}
+				// 목록 API(2026-12-04~)가 응답에서 category 필드를 제거해 categoryTitle이 비어 온다.
+				// categoryId로 이미 필터링한 목록은 categoryTitle이 비어 있어도 대상으로 인정한다.
+				if category != "" || categoryID == "" {
+					if !contains(cfg.DetailCategories, category) {
+						continue
+					}
 				}
 				seen[id] = true
 				out = append(out, detailTarget{ID: id, Link: fmt.Sprintf("https://www.reviewnote.co.kr/campaigns/%d", id)})

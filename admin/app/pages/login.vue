@@ -105,7 +105,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="flex min-h-screen items-center justify-center bg-brand-50 p-6">
+  <div class="flex min-h-screen items-center justify-center bg-brand-50 p-6 dark:bg-brand-950">
     <UCard class="w-full max-w-sm">
       <div class="flex flex-col items-center gap-4 text-center">
         <img

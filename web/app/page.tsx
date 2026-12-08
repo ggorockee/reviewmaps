@@ -417,6 +417,8 @@ export default function Home() {
                 <li><Link href="/support" className="text-gray-400 hover:text-green-400 transition-colors">고객지원</Link></li>
                 <li><a href="#features" className="text-gray-400 hover:text-green-400 transition-colors">주요 기능</a></li>
                 <li><a href="#how-to-use" className="text-gray-400 hover:text-green-400 transition-colors">사용법</a></li>
+                {/* 검은망고 앱 소개 페이지 (2026-12 제휴: 링크 유입 시 비즈머니 지원) — 대가가 있는 링크라 rel="sponsored" */}
+                <li><a href="https://www.mangomarket.ai.kr/service/reviewmap?ref=reviewmap" target="_blank" rel="sponsored noopener" className="text-gray-400 hover:text-green-400 transition-colors">검은망고에서 리뷰맵 보기</a></li>
               </ul>
             </div>
             

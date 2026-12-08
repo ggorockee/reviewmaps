@@ -1,6 +1,7 @@
 package models
 
 import (
+	"encoding/json"
 	"time"
 
 	"gorm.io/gorm"
@@ -64,6 +65,26 @@ type Campaign struct {
 
 func (Campaign) TableName() string {
 	return "campaign"
+}
+
+// alwaysOpenAfter 마감일이 지금부터 이보다 멀면 "상시모집"으로 본다 (수집기가 상시모집에 2099-12-31 을 넣음:
+// 서버 목록은 마감일이 지난 공고를 숨기므로 비워 둘 수 없다). 앱에 "D-26000"·"2099.12.31 마감"이 보이지 않게
+// 응답에서는 마감일을 비운다 — 앱은 마감일이 없으면 D-day 를 숨기고 마감임박순에서 맨 뒤로 둔다.
+const alwaysOpenAfter = 5 * 365 * 24 * time.Hour
+
+// MarshalJSON 상시모집(아주 먼 마감일)은 apply_deadline 을 빼고 내려보낸다
+func (c Campaign) MarshalJSON() ([]byte, error) {
+	type plain Campaign
+	p := plain(c)
+	if IsAlwaysOpen(c.ApplyDeadline, time.Now()) {
+		p.ApplyDeadline = nil
+	}
+	return json.Marshal(p)
+}
+
+// IsAlwaysOpen 마감일이 now 부터 5년보다 멀면 상시모집
+func IsAlwaysOpen(deadline *time.Time, now time.Time) bool {
+	return deadline != nil && deadline.Sub(now) > alwaysOpenAfter
 }
 
 // CampaignStayDetail 상세 이용 조건 원본 (go-scraper reviewnote-detail 소유).

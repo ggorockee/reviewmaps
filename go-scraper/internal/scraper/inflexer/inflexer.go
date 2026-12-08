@@ -26,6 +26,9 @@ const (
 	requestTimeout = 30 * time.Second
 )
 
+// directPlatforms inflexer 결과에서 빼는 플랫폼 (리뷰맵이 사이트를 직접 수집)
+var directPlatforms = map[string]bool{"체험단닷컴": true}
+
 // MEDIA_MAP 미디어 타입 매핑
 var mediaMap = map[string]string{
 	"BP_":       "blog",
@@ -420,6 +423,11 @@ func (s *Scraper) Parse(ctx context.Context, rawData []map[string]interface{}) (
 		}
 		if lng, ok := raw["lng"].(float64); ok {
 			campaign.Lng = &lng
+		}
+
+		// 직접 수집하는 플랫폼은 건너뜀 (inflexer 쪽 데이터가 오래돼 "[미공개]" 자리표시만 남음, 2026-12-08)
+		if directPlatforms[campaign.Platform] {
+			continue
 		}
 
 		// 중복 체크 (platform + title + offer + campaign_channel)

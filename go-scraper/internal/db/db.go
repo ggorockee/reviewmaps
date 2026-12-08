@@ -410,6 +410,23 @@ func (db *DB) SyncStayDetailsToCampaigns(ctx context.Context, platform string) (
 	return tag.RowsAffected(), nil
 }
 
+// SoftDeleteMissing 플랫폼의 공고 중 keepLinks 에 없는 것을 내린다 (deleted_at). 마감일 없이 목록에서만 사라지는
+// 상시모집 공고용. 다시 목록에 나오면 UpsertCampaigns 가 키 기준으로 지우고 새로 넣어 되살아난다.
+func (db *DB) SoftDeleteMissing(ctx context.Context, platform string, keepLinks []string) (int64, error) {
+	if len(keepLinks) == 0 {
+		return 0, fmt.Errorf("남길 공고 목록이 비어 있어 내리지 않습니다")
+	}
+	tag, err := db.Pool.Exec(ctx, `
+		UPDATE campaign SET deleted_at = now()
+		WHERE platform = $1 AND deleted_at IS NULL
+		  AND (content_link IS NULL OR NOT (content_link = ANY($2)))
+	`, platform, keepLinks)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
 // LoadLocationsByLinks 플랫폼의 content_link별 저장된 주소·좌표·카테고리 (상세를 다시 부르지 않으려고 사용)
 func (db *DB) LoadLocationsByLinks(ctx context.Context, platform string, links []string) (map[string]models.CampaignKey, error) {
 	out := make(map[string]models.CampaignKey)

@@ -7,9 +7,20 @@ defineProps<{ total: number, size: number }>()
 <template>
   <div class="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
     <span>전체 {{ total.toLocaleString('ko-KR') }}건</span>
+    <!-- 휴대폰은 화면 폭에 맞게 번호를 줄임 -->
     <UPagination
       v-if="total > size"
       v-model:page="page"
+      class="sm:hidden"
+      size="sm"
+      :sibling-count="0"
+      :total="total"
+      :items-per-page="size"
+    />
+    <UPagination
+      v-if="total > size"
+      v-model:page="page"
+      class="hidden sm:flex"
       :total="total"
       :items-per-page="size"
     />

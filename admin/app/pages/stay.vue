@@ -124,7 +124,7 @@ const columns = [
 </script>
 
 <template>
-  <UContainer class="py-8">
+  <UContainer class="py-4 sm:py-8">
     <PageHeader
       title="여행 상세(이용 요일)"
       description="리뷰노트 여행 상세 수집 상태와 앱에 보이는 이용 요일. 잘못 보이면 행을 눌러 숨기거나 직접 고치세요. 요일 표시는 앱 2.2.3부터입니다."

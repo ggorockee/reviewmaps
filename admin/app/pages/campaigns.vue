@@ -77,7 +77,7 @@ const columns = [
 </script>
 
 <template>
-  <UContainer class="py-8">
+  <UContainer class="py-4 sm:py-8">
     <PageHeader
       title="캠페인"
       description="수집된 체험단 캠페인. 행을 누르면 상세·프로모션·숨기기를 할 수 있습니다. 내용 수정은 다음 수집 때 덮어쓰여서 제공하지 않습니다."

@@ -54,7 +54,7 @@ const columns = [
 </script>
 
 <template>
-  <UContainer class="py-8">
+  <UContainer class="py-4 sm:py-8">
     <PageHeader
       title="키워드"
       description="사용자가 등록한 알림 키워드. 끄면 새 캠페인 알림을 보내지 않습니다."

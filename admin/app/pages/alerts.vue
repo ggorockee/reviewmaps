@@ -71,7 +71,7 @@ const columns = [
 </script>
 
 <template>
-  <UContainer class="py-8">
+  <UContainer class="py-4 sm:py-8">
     <PageHeader
       title="키워드 알림"
       description="키워드에 맞는 새 캠페인 알림. 삭제는 soft delete(앱에서만 사라지고 DB에는 남음)입니다."

@@ -14,6 +14,7 @@ import (
 	"github.com/ggorockee/reviewmaps/go-scraper/internal/db"
 	"github.com/ggorockee/reviewmaps/go-scraper/internal/logger"
 	"github.com/ggorockee/reviewmaps/go-scraper/internal/runstats"
+	"github.com/ggorockee/reviewmaps/go-scraper/internal/scraper/chehumdan"
 	"github.com/ggorockee/reviewmaps/go-scraper/internal/scraper/inflexer"
 	"github.com/ggorockee/reviewmaps/go-scraper/internal/scraper/pickly"
 	"github.com/ggorockee/reviewmaps/go-scraper/internal/scraper/reviewnote"
@@ -170,6 +171,10 @@ func runScraper(ctx context.Context, name string, cfg *config.Config, database *
 		// 피클리 공개 API (PICKLY_ENABLED=true 일 때만 수집)
 		scraper := pickly.New(cfg, database, tel)
 		return scraper.Run(ctx, keyword)
+	case "chehumdan":
+		// 체험단닷컴 공개 페이지 직접 수집 (CHEHUMDAN_ENABLED=true 일 때만)
+		scraper := chehumdan.New(cfg, database, tel)
+		return scraper.Run(ctx, keyword)
 	case "inflexer":
 		scraper := inflexer.New(cfg, database, tel)
 		return scraper.Run(ctx, keyword)
@@ -190,7 +195,7 @@ func runScraper(ctx context.Context, name string, cfg *config.Config, database *
 		return cleaner.DeduplicateKeywordAlerts(ctx)
 	default:
 		log.Errorf("'%s' 스크레이퍼를 찾을 수 없습니다.", name)
-		log.Info("사용 가능한 명령어: reviewnote, reviewnote-detail, pickly, inflexer, cleanup, dedupe, add-unique, dedupe-alerts")
+		log.Info("사용 가능한 명령어: reviewnote, reviewnote-detail, pickly, chehumdan, inflexer, cleanup, dedupe, add-unique, dedupe-alerts")
 		return nil
 	}
 }

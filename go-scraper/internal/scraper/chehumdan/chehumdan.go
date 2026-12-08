@@ -137,6 +137,10 @@ func (s *Scraper) Run(ctx context.Context, _ *string) error {
 	}
 
 	var campaigns []models.Campaign
+	// 저장 키(platform, title, offer, campaign_channel)가 같은 공고가 번호만 달리 여러 번 올라오기도 한다
+	// (같은 업체가 같은 조건으로 다시 등록). DB 고유 제약에 걸리지 않게 먼저 나온(최신 번호) 하나만 저장
+	seenKeys := map[string]bool{}
+	dupes := 0
 	fetched, failed := 0, 0
 	now := s.now()
 	for i, it := range open {
@@ -158,6 +162,12 @@ func (s *Scraper) Run(ctx context.Context, _ *string) error {
 		if !ok {
 			continue
 		}
+		key := c.Platform + "|" + c.Title + "|" + c.Offer + "|" + c.CampaignChannel
+		if seenKeys[key] {
+			dupes++
+			continue
+		}
+		seenKeys[key] = true
 		if s.category != nil {
 			c.CategoryID = s.category(ctx, RawCategory(it.Category))
 		}
@@ -165,7 +175,7 @@ func (s *Scraper) Run(ctx context.Context, _ *string) error {
 	}
 	runstats.SetItems(runstats.StageParsed, len(campaigns))
 	runstats.SetEnrich(runstats.EnrichStats{Total: int64(fetched + failed), APICalled: int64(fetched + failed), Errors: int64(failed)})
-	log.Infof("상세: 성공 %d, 실패 %d, 저장 대상 %d", fetched, failed, len(campaigns))
+	log.Infof("상세: 성공 %d, 실패 %d, 같은 키 중복 %d, 저장 대상 %d", fetched, failed, dupes, len(campaigns))
 
 	if len(campaigns) == 0 {
 		return fmt.Errorf("저장할 공고가 없습니다 (상세 %d건 실패)", failed)

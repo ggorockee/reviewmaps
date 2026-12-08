@@ -49,7 +49,7 @@ const remove = (r: CategoryRow) => act(() => api(`/admin/v1/categories/${r.id}`,
 </script>
 
 <template>
-  <UContainer class="py-8">
+  <UContainer class="py-4 sm:py-8">
     <PageHeader
       title="카테고리"
       description="앱의 카테고리 필터에 보이는 표준 카테고리. 순서는 앱 표시 순서입니다. 캠페인이나 매핑에서 쓰는 카테고리는 삭제할 수 없습니다."

@@ -81,7 +81,7 @@ const confColor = (c: number) => (Math.round(c * 100) >= threshold.value ? 'succ
 </script>
 
 <template>
-  <UContainer class="py-8">
+  <UContainer class="py-4 sm:py-8">
     <PageHeader
       title="원본 카테고리 매핑"
       description="수집처(네이버 지역 검색 등)의 원본 카테고리를 리뷰맵 카테고리에 연결합니다. 연결이 없으면 그 캠페인은 카테고리 없이 저장되어 앱 필터에 나오지 않습니다."
@@ -196,9 +196,9 @@ const confColor = (c: number) => (Math.round(c * 100) >= threshold.value ? 'succ
       :data="items"
       :columns="[
         { accessorKey: 'select', header: '' },
-        { accessorKey: 'raw_text', header: '원본 카테고리' },
-        { accessorKey: 'usage', header: '사용' },
-        { accessorKey: 'suggestion', header: '추천' },
+        { accessorKey: 'raw_text', header: '원본 카테고리', meta: { class: { td: 'whitespace-normal break-all min-w-28' } } },
+        { accessorKey: 'usage', header: '사용', meta: { class: { th: 'hidden sm:table-cell', td: 'hidden sm:table-cell' } } },
+        { accessorKey: 'suggestion', header: '추천', meta: { class: { th: 'hidden sm:table-cell', td: 'hidden sm:table-cell' } } },
         { accessorKey: 'choice', header: '리뷰맵 카테고리' },
         { accessorKey: 'actions', header: '' }
       ]"
@@ -255,7 +255,7 @@ const confColor = (c: number) => (Math.round(c * 100) >= threshold.value ? 'succ
           v-model="choices[row.original.id]"
           :items="categoryItems"
           placeholder="선택"
-          class="w-36"
+          class="w-32 sm:w-36"
         />
       </template>
       <template #actions-cell="{ row }">

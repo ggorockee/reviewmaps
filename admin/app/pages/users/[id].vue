@@ -39,7 +39,7 @@ async function remove() {
 </script>
 
 <template>
-  <UContainer class="py-8">
+  <UContainer class="py-4 sm:py-8">
     <UButton
       variant="link"
       color="neutral"

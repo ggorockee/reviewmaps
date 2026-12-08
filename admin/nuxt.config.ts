@@ -38,6 +38,14 @@ export default defineNuxtConfig({
 
   compatibilityDate: '2026-06-30',
 
+  // ssr: false 에서 '/' 와 SPA 폴백 '/index.html' 이 같은 파일(index.html)에 동시에 써져
+  // 문서가 두 번 붙어 나오던 문제(본문 아래 스크립트 조각이 글자로 보임) → '/index.html' 은 따로 만들지 않음 ('/' 가 index.html)
+  nitro: {
+    prerender: {
+      ignore: ['/index.html']
+    }
+  },
+
   eslint: {
     config: {
       stylistic: {

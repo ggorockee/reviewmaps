@@ -3,6 +3,12 @@ const { user, logout } = useAuth()
 const config = useRuntimeConfig()
 const route = useRoute()
 
+// 모바일(lg 미만)은 사이드바 대신 위쪽 막대 + 왼쪽에서 열리는 메뉴
+const menuOpen = ref(false)
+watch(() => route.fullPath, () => {
+  menuOpen.value = false
+})
+
 const is = (p: string) => (p === '/' ? route.path === '/' : route.path.startsWith(p))
 const nav = computed(() => [
   { label: '대시보드', icon: 'i-lucide-layout-dashboard', to: '/', active: is('/') },
@@ -22,9 +28,57 @@ const nav = computed(() => [
 <template>
   <div
     v-if="user"
-    class="flex min-h-screen"
+    class="flex min-h-screen flex-col lg:flex-row"
   >
-    <aside class="sticky top-0 flex h-screen w-60 shrink-0 flex-col border-r border-default bg-default">
+    <header class="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-default bg-default px-4 lg:hidden">
+      <NuxtLink
+        to="/"
+        class="flex items-center gap-2 font-bold"
+      >
+        <img
+          src="/favicon.png"
+          alt=""
+          class="size-7 rounded-md"
+        >
+        <span class="text-primary">리뷰맵</span> 관리자
+      </NuxtLink>
+      <UButton
+        color="neutral"
+        variant="ghost"
+        icon="i-lucide-menu"
+        aria-label="메뉴 열기"
+        @click="menuOpen = true"
+      />
+    </header>
+    <USlideover
+      v-model:open="menuOpen"
+      side="left"
+      title="리뷰맵 관리자"
+      :ui="{ content: 'max-w-72', body: 'p-2 sm:p-2' }"
+    >
+      <template #body>
+        <UNavigationMenu
+          :items="nav"
+          orientation="vertical"
+        />
+      </template>
+      <template #footer>
+        <div class="w-full">
+          <div class="mb-2 truncate text-xs text-muted">
+            {{ user.email }}
+          </div>
+          <UButton
+            block
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-log-out"
+            label="로그아웃"
+            @click="logout"
+          />
+        </div>
+      </template>
+    </USlideover>
+    <aside class="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-default bg-default lg:flex">
       <NuxtLink
         to="/"
         class="flex items-center gap-2 px-4 py-4 font-bold"

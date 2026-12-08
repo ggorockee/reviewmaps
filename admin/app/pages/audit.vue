@@ -15,7 +15,7 @@ const expanded = ref<number | null>(null)
 </script>
 
 <template>
-  <UContainer class="py-8">
+  <UContainer class="py-4 sm:py-8">
     <PageHeader
       title="변경 기록"
       description="관리자 화면에서 바꾼 모든 내용 (누가, 언제, 바꾸기 전·후). 기록은 삭제할 수 없습니다."

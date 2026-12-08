@@ -32,7 +32,7 @@ const cards = computed(() => {
 </script>
 
 <template>
-  <UContainer class="py-8">
+  <UContainer class="py-4 sm:py-8">
     <PageHeader
       title="대시보드"
       description="리뷰맵 데이터 요약. 숫자를 누르면 해당 화면으로 이동합니다."
@@ -156,7 +156,7 @@ const cards = computed(() => {
           <li
             v-for="l in data?.recent_changes ?? []"
             :key="l.id"
-            class="flex justify-between gap-2 py-2"
+            class="flex flex-col gap-0.5 py-2 sm:flex-row sm:justify-between sm:gap-2"
           >
             <span>
               {{ ENTITY_LABELS[l.entity] ?? l.entity }} {{ ACTION_LABELS[l.action] ?? l.action }}
@@ -165,7 +165,7 @@ const cards = computed(() => {
                 class="text-muted"
               >#{{ l.entity_id }}</span>
             </span>
-            <span class="shrink-0 text-xs text-muted">{{ l.admin_email }} · {{ fmtDateTime(l.created_at) }}</span>
+            <span class="text-xs text-muted sm:shrink-0">{{ l.admin_email }} · {{ fmtDateTime(l.created_at) }}</span>
           </li>
           <li
             v-if="!data?.recent_changes?.length"

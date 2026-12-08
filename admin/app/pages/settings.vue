@@ -33,7 +33,7 @@ async function save(s: Setting) {
 </script>
 
 <template>
-  <UContainer class="py-8">
+  <UContainer class="py-4 sm:py-8">
     <PageHeader
       title="설정·앱 버전"
       description="서버가 앱에 주는 설정. 앱 버전·광고는 Firebase Remote Config로 옮겨 여기서는 읽기 전용입니다."

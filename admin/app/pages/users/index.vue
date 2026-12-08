@@ -35,7 +35,7 @@ const columns = [
 </script>
 
 <template>
-  <UContainer class="py-8">
+  <UContainer class="py-4 sm:py-8">
     <PageHeader
       title="사용자"
       description="앱 회원. 이메일을 누르면 연결된 SNS·키워드·기기를 보고 비활성·삭제할 수 있습니다."

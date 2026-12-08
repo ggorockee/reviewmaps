@@ -14,10 +14,11 @@ import (
 )
 
 // testdata 는 2026-12-08 체험단닷컴 실제 페이지 (상세의 신청자 목록은 개인정보라 지움)
-//   list.html          전체 목록 1쪽
-//   detail_dated.html  23297 기간 있는 방문 공고 (경기 포천, 2026-12-03 ~ 2026-12-12)
-//   detail_always.html 23299 상시모집 방문 공고 (좌표 있음)
-//   detail_home.html   9952 상시모집 재택 기자단 (좌표 없음)
+//
+//	list.html          전체 목록 1쪽
+//	detail_dated.html  23297 기간 있는 방문 공고 (경기 포천, 2026-12-03 ~ 2026-12-12)
+//	detail_always.html 23299 상시모집 방문 공고 (좌표 있음)
+//	detail_home.html   9952 상시모집 재택 기자단 (좌표 없음)
 func read(t *testing.T, name string) string {
 	t.Helper()
 	b, err := os.ReadFile("testdata/" + name)
@@ -179,7 +180,8 @@ func TestRunSavesAndPrunesMissing(t *testing.T) {
 	if err := s.Run(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if len(*saved) == 0 || st.calls != 1 || len(st.keep) != len(OpenItems(ParseList(read(t, "list.html")))) {
+	// 상세를 한 파일로 답하므로 모든 공고의 저장 키가 같다 → 1건만 저장 (DB 고유 제약 위반 방지)
+	if len(*saved) != 1 || st.calls != 1 || len(st.keep) != len(OpenItems(ParseList(read(t, "list.html")))) {
 		t.Errorf("저장 %d건, 내리기 호출 %d, 남길 링크 %d", len(*saved), st.calls, len(st.keep))
 	}
 }

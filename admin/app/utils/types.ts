@@ -167,3 +167,25 @@ export const ENTITY_LABELS: Record<string, string> = {
 export const LOGIN_METHOD_LABELS: Record<string, string> = {
   email: '이메일', google: 'Google', kakao: '카카오', apple: 'Apple'
 }
+
+// 키워드 알림 일괄 정리 대상 요약 (POST /admin/v1/alerts/bulk-delete, 정리 전 기준)
+export interface AlertCleanupSummary {
+  matched: number
+  read: number
+  unread: number
+  visible_in_app: number
+  keywords: number
+  owners: number
+  oldest?: string
+  newest?: string
+  retention_days: number
+  app_cutoff: string
+}
+
+export interface AlertCleanupResponse {
+  matched: number
+  deleted: number
+  dry_run: boolean
+  summary: AlertCleanupSummary
+  remaining?: number
+}

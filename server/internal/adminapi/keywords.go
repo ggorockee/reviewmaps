@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/ggorockee/reviewmaps/server/internal/models"
+	"github.com/ggorockee/reviewmaps/server/internal/services"
 )
 
 type keywordDTO struct {
@@ -212,8 +213,56 @@ func (h *handlers) listAlerts(c *fiber.Ctx) error {
 	return c.JSON(page[alertDTO]{Items: items, Total: total, Page: pageNo, Size: size})
 }
 
+// alertCleanupSummary 일괄 정리 대상이 어떤 알림인지 (정리 전에 계산)
+type alertCleanupSummary struct {
+	Matched       int64      `json:"matched"`          // 정리 대상 전체
+	Read          int64      `json:"read"`             // 그중 읽은 알림
+	Unread        int64      `json:"unread"`           // 그중 안 읽은 알림
+	VisibleInApp  int64      `json:"visible_in_app"`   // 앱 알림 목록에 지금 보이는 알림 (보관 일수 안) = 정리하면 앱에서 사라짐
+	Keywords      int64      `json:"keywords"`         // 관련 키워드 수
+	Owners        int64      `json:"owners"`           // 관련 사용자 수 (로그인 + 비로그인 기기)
+	Oldest        *time.Time `json:"oldest,omitempty"` // 가장 오래된 알림 시각
+	Newest        *time.Time `json:"newest,omitempty"` // 가장 최근 알림 시각
+	RetentionDays int        `json:"retention_days"`   // 앱 알림 보관 일수 (설정 alert_retention_days)
+	AppCutoff     time.Time  `json:"app_cutoff"`       // 앱은 이 시각 이후 알림만 보여 줌
+}
+
+func (h *handlers) summarizeAlertCleanup(scope func(*gorm.DB) *gorm.DB) (alertCleanupSummary, error) {
+	days, _ := services.NewAppConfigService(h.db).GetAlertRetentionDays()
+	s := alertCleanupSummary{RetentionDays: days, AppCutoff: time.Now().AddDate(0, 0, -days)}
+	var agg struct {
+		Matched, ReadCount, VisibleCount, KeywordCount int64
+	}
+	err := scope(h.db.DB).Select(`COUNT(*) AS matched,
+		COALESCE(SUM(CASE WHEN is_read THEN 1 ELSE 0 END), 0) AS read_count,
+		COALESCE(SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END), 0) AS visible_count,
+		COUNT(DISTINCT keyword_id) AS keyword_count`, s.AppCutoff).Scan(&agg).Error
+	if err != nil {
+		return s, err
+	}
+	s.Matched, s.Read, s.Unread, s.VisibleInApp, s.Keywords = agg.Matched, agg.ReadCount, agg.Matched-agg.ReadCount, agg.VisibleCount, agg.KeywordCount
+	if s.Matched == 0 {
+		return s, nil
+	}
+	// 키워드 주인: 로그인 사용자(user_id) 또는 비로그인 기기(anonymous_session_id)
+	owners := h.db.Model(&models.Keyword{}).Where("id IN (?)", scope(h.db.DB).Select("keyword_id")).
+		Select("COUNT(DISTINCT COALESCE('u:' || CAST(user_id AS TEXT), 'a:' || anonymous_session_id))")
+	if err := owners.Scan(&s.Owners).Error; err != nil {
+		return s, err
+	}
+	var first, last models.KeywordAlert
+	if err := scope(h.db.DB).Select("created_at").Order("created_at ASC").Take(&first).Error; err != nil {
+		return s, err
+	}
+	if err := scope(h.db.DB).Select("created_at").Order("created_at DESC").Take(&last).Error; err != nil {
+		return s, err
+	}
+	s.Oldest, s.Newest = &first.CreatedAt, &last.CreatedAt
+	return s, nil
+}
+
 // bulkDeleteAlerts 키워드 알림 일괄 정리 (soft delete: 스크래퍼가 같은 알림을 다시 만들지 않도록 deleted_at만 채움)
-// before(날짜)는 필수. dry_run=true면 지울 건수만 돌려준다.
+// before(날짜)는 필수. dry_run=true면 지울 대상의 요약만 돌려준다. 실제 정리도 같은 요약(정리 전 기준)을 돌려준다.
 func (h *handlers) bulkDeleteAlerts(c *fiber.Ctx) error {
 	var req struct {
 		Before    string `json:"before"`
@@ -238,12 +287,12 @@ func (h *handlers) bulkDeleteAlerts(c *fiber.Ctx) error {
 		}
 		return q
 	}
-	var n int64
-	if err := scope(h.db.DB).Count(&n).Error; err != nil {
+	sum, err := h.summarizeAlertCleanup(scope)
+	if err != nil {
 		return notFoundOr(err, "alerts")
 	}
-	if req.DryRun || n == 0 {
-		return c.JSON(fiber.Map{"matched": n, "deleted": 0, "dry_run": req.DryRun})
+	if req.DryRun || sum.Matched == 0 {
+		return c.JSON(fiber.Map{"matched": sum.Matched, "deleted": 0, "dry_run": req.DryRun, "summary": sum})
 	}
 	var deleted int64
 	err = h.db.Transaction(func(tx *gorm.DB) error {
@@ -252,11 +301,16 @@ func (h *handlers) bulkDeleteAlerts(c *fiber.Ctx) error {
 			return res.Error
 		}
 		deleted = res.RowsAffected
-		cond := fiber.Map{"before": req.Before, "is_read": req.IsRead, "keyword_id": req.KeywordID, "deleted": deleted}
+		cond := fiber.Map{"before": req.Before, "is_read": req.IsRead, "keyword_id": req.KeywordID, "deleted": deleted,
+			"unread": sum.Unread, "visible_in_app": sum.VisibleInApp, "keywords": sum.Keywords, "owners": sum.Owners}
 		return h.audit(tx, c, "keyword_alert", "bulk_delete", "", nil, cond)
 	})
 	if err != nil {
 		return notFoundOr(err, "alerts")
 	}
-	return c.JSON(fiber.Map{"matched": n, "deleted": deleted, "dry_run": false})
+	var remaining int64
+	if err := h.db.Model(&models.KeywordAlert{}).Count(&remaining).Error; err != nil {
+		return notFoundOr(err, "alerts")
+	}
+	return c.JSON(fiber.Map{"matched": sum.Matched, "deleted": deleted, "dry_run": false, "summary": sum, "remaining": remaining})
 }

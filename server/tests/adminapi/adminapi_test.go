@@ -290,8 +290,19 @@ func TestAlertsBulkDeleteIsSoft(t *testing.T) {
 	if code != 200 || !strings.Contains(body, `"matched":1`) || !strings.Contains(body, `"deleted":0`) {
 		t.Fatalf("dry run: %d %s", code, body)
 	}
+	// 미리보기 요약: 안 읽은 알림 1건, 방금 만든 알림이라 앱에 보이는 중, 키워드 1개, 사용자 1명
+	for _, want := range []string{`"unread":1`, `"read":0`, `"visible_in_app":1`, `"keywords":1`, `"owners":1`, `"retention_days":3`, `"oldest":`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("dry run summary missing %s: %s", want, body)
+		}
+	}
+	// 읽은 알림만 고르면 대상 없음
+	code, body, _ = e.do(t, "POST", "/admin/v1/alerts/bulk-delete", map[string]any{"before": tomorrow, "is_read": true, "dry_run": true}, tok)
+	if code != 200 || !strings.Contains(body, `"matched":0`) {
+		t.Fatalf("only read: %d %s", code, body)
+	}
 	code, body, _ = e.do(t, "POST", "/admin/v1/alerts/bulk-delete", map[string]any{"before": tomorrow}, tok)
-	if code != 200 || !strings.Contains(body, `"deleted":1`) {
+	if code != 200 || !strings.Contains(body, `"deleted":1`) || !strings.Contains(body, `"remaining":0`) || !strings.Contains(body, `"visible_in_app":1`) {
 		t.Fatalf("delete: %d %s", code, body)
 	}
 	var live, all int64

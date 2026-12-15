@@ -4,6 +4,7 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:mobile/services/consent_service.dart';
 import 'package:mobile/services/remote_config_service.dart';
 
+import '../services/ad_click_guard.dart';
 import '../services/ad_service.dart';
 
 /// 하단 탭바 바로 위에 고정되는 적응형 배너 광고 (Anchored Adaptive Banner)
@@ -29,6 +30,19 @@ class _AnchoredBannerAdWidgetState extends State<AnchoredBannerAdWidget> {
   bool _loadRequested = false;
 
   @override
+  void initState() {
+    super.initState();
+    AdClickGuard().addListener(_hideAd);
+  }
+
+  /// 오늘 광고 클릭이 너무 많으면 표시 중인 배너를 내린다
+  void _hideAd() {
+    _bannerAd?.dispose();
+    _bannerAd = null;
+    if (mounted) setState(() => _isFailed = true);
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_loadRequested) {
@@ -40,6 +54,7 @@ class _AnchoredBannerAdWidgetState extends State<AnchoredBannerAdWidget> {
   Future<void> _loadAd() async {
     if (!ConsentService().isAdsInitialized) return;
     if (!RemoteConfigService().showBannerAd) return;
+    if (AdClickGuard().isBlocked) return;
 
     final int width = MediaQuery.sizeOf(context).width.truncate();
     if (width <= 0) return;
@@ -48,7 +63,7 @@ class _AnchoredBannerAdWidgetState extends State<AnchoredBannerAdWidget> {
     final AnchoredAdaptiveBannerAdSize? adaptiveSize =
         await AdSize.getAnchoredAdaptiveBannerAdSize(orientation, width);
 
-    if (!mounted) return;
+    if (!mounted || _isFailed) return;
     final AdSize resolvedSize = adaptiveSize ?? AdSize.banner;
     final String adUnitId = _adService.bannerAdId;
 
@@ -64,7 +79,7 @@ class _AnchoredBannerAdWidgetState extends State<AnchoredBannerAdWidget> {
       request: const AdRequest(),
       listener: BannerAdListener(
         onAdLoaded: (ad) {
-          if (!mounted) {
+          if (!mounted || _isFailed) {
             ad.dispose();
             return;
           }
@@ -87,6 +102,7 @@ class _AnchoredBannerAdWidgetState extends State<AnchoredBannerAdWidget> {
           });
           if (mounted) setState(() => _isFailed = true);
         },
+        onAdClicked: (ad) => AdClickGuard().registerClick('banner'),
         onAdOpened: (ad) {
           _adService.logBannerAdClick();
         },
@@ -99,6 +115,7 @@ class _AnchoredBannerAdWidgetState extends State<AnchoredBannerAdWidget> {
 
   @override
   void dispose() {
+    AdClickGuard().removeListener(_hideAd);
     _bannerAd?.dispose();
     super.dispose();
   }

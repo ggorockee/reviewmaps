@@ -4,6 +4,7 @@ import 'package:mobile/services/consent_service.dart';
 import 'package:mobile/services/remote_config_service.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import '../services/ad_click_guard.dart';
 import '../services/ad_service.dart';
 
 /// 네이티브 광고 위젯 (small / medium 템플릿 지원)
@@ -50,7 +51,18 @@ class _NativeAdWidgetState extends State<NativeAdWidget>
   @override
   void initState() {
     super.initState();
+    AdClickGuard().addListener(_hideAd);
     _loadNativeAd();
+  }
+
+  /// 오늘 광고 클릭이 너무 많으면 표시 중인 광고를 내린다
+  void _hideAd() {
+    _nativeAd?.dispose();
+    _nativeAd = null;
+    _isAdLoaded = false;
+    if (!mounted) return;
+    setState(() => _isFailed = true);
+    updateKeepAlive();
   }
 
   /// 네이티브 광고 로드
@@ -59,6 +71,7 @@ class _NativeAdWidgetState extends State<NativeAdWidget>
     if (!ConsentService().isAdsInitialized) return;
     // Remote Config로 끈 경우 요청하지 않음 (_nativeAd가 null이라 자리도 접힘)
     if (!RemoteConfigService().showNativeAd) return;
+    if (AdClickGuard().isBlocked) return;
     final String adUnitId = _adService.nativeAdId;
     final bool isMedium = widget.templateType == TemplateType.medium;
 
@@ -67,7 +80,7 @@ class _NativeAdWidgetState extends State<NativeAdWidget>
       request: const AdRequest(),
       listener: NativeAdListener(
         onAdLoaded: (ad) {
-          if (!mounted) {
+          if (!mounted || _isFailed) {
             ad.dispose();
             return;
           }
@@ -91,6 +104,7 @@ class _NativeAdWidgetState extends State<NativeAdWidget>
 
           if (mounted) setState(() => _isFailed = true);
         },
+        onAdClicked: (ad) => AdClickGuard().registerClick('native'),
         onAdOpened: (ad) {
           _adService.logNativeAdClick();
         },
@@ -133,6 +147,7 @@ class _NativeAdWidgetState extends State<NativeAdWidget>
 
   @override
   void dispose() {
+    AdClickGuard().removeListener(_hideAd);
     _nativeAd?.dispose();
     super.dispose();
   }

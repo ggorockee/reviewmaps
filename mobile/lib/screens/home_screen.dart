@@ -71,18 +71,18 @@ List<Widget> buildChannelIcons(String? channelStr) {
 /// - 외부 브라우저 우선, 실패 시 인앱 시도
 /// - 외부 페이지 방문 후 앱으로 돌아올 때 앱 오프닝 광고가 덮치지 않도록 억제
 Future<void> openLink(String raw) async {
-  await AppOpenAdService().runWithoutResumeAd(() async {
+  await AppOpenAdService().openExternally(() async {
     try {
       String s = raw.trim();
       if (!s.startsWith('http://') && !s.startsWith('https://')) {
         s = 'https://$s';
       }
       final uri = Uri.parse(Uri.encodeFull(s));
-      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-        await launchUrl(uri);
-      }
+      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return true;
+      return await launchUrl(uri);
     } catch (_) {
       // no-op: 필요 시 상위에서 스낵바 처리
+      return false;
     }
   });
 }

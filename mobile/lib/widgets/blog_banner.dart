@@ -17,11 +17,10 @@ class BlogBanner extends StatelessWidget {
 
   Future<void> _openBlog(BuildContext context) async {
     try {
-      await AppOpenAdService().runWithoutResumeAd(() async {
+      await AppOpenAdService().openExternally(() async {
         final uri = Uri.parse(_blogUrl);
-        if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-          await launchUrl(uri);
-        }
+        if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return true;
+        return await launchUrl(uri);
       });
     } catch (e) {
       // 에러 발생 시 무시 (조용히 실패)

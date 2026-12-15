@@ -6,6 +6,7 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'ad_click_guard.dart';
 import 'remote_config_service.dart';
 
 /// App Open Ad 서비스
@@ -14,7 +15,8 @@ import 'remote_config_service.dart';
 ///
 /// **무효 트래픽 방지 정책**:
 /// - 최소 간격 유지 (기본 4시간, Remote Config app_open_min_interval_hours)
-/// - 세션당 1회 표시 제한
+/// - 한 기기의 하루 광고 클릭이 많으면 그날은 표시 안 함 ([AdClickGuard])
+/// - 외부 페이지에 다녀온 직후에는 표시 안 함 ([openExternally])
 /// - 광고 로드 실패 시 재시도 제한
 class AppOpenAdService with WidgetsBindingObserver {
   static final AppOpenAdService _instance = AppOpenAdService._internal();
@@ -34,7 +36,7 @@ class AppOpenAdService with WidgetsBindingObserver {
   // 받은 광고의 유효 시간 (Google 정책: 4시간이 지난 앱 오프닝 광고는 표시할 수 없음)
   static const Duration _adLifetime = Duration(hours: 4);
 
-  final FirebaseAnalytics _analytics = FirebaseAnalytics.instance;
+  late final FirebaseAnalytics _analytics = FirebaseAnalytics.instance;
 
   AppOpenAd? _appOpenAd;
   bool _isAdLoaded = false;
@@ -53,6 +55,9 @@ class AppOpenAdService with WidgetsBindingObserver {
   /// 외부 화면 이동 흐름(SNS 로그인 등) 진행 중 복귀 광고 억제 카운터
   int _resumeSuppressCount = 0;
 
+  /// 외부 페이지로 나간 상태. 다음 복귀 한 번은 광고를 띄우지 않는다.
+  bool _skipNextResume = false;
+
   /// 억제 해제 지연 시간 (resumed 이벤트가 작업 완료 직후 도착하는 경우 대비)
   static const Duration _suppressReleaseDelay = Duration(seconds: 2);
 
@@ -61,6 +66,7 @@ class AppOpenAdService with WidgetsBindingObserver {
     try {
       // 마지막 광고 표시 시간 로드
       await _loadLastAdShownTime();
+      await AdClickGuard().load();
 
       // 앱 라이프사이클 리스너 등록
       WidgetsBinding.instance.addObserver(this);
@@ -142,6 +148,9 @@ class AppOpenAdService with WidgetsBindingObserver {
   bool _isEligible() {
     // Remote Config로 끈 경우
     if (!RemoteConfigService().showAppOpenAd) return false;
+
+    // 오늘 이 기기의 광고 클릭이 너무 많은 경우
+    if (AdClickGuard().isBlocked) return false;
 
     // 이미 전체화면 광고가 표시 중인 경우 중복 방지
     if (_isShowingAd) {
@@ -232,6 +241,7 @@ class AppOpenAdService with WidgetsBindingObserver {
                 _lastAdShownTime = DateTime.now();
                 if (kDebugMode) print('[AppOpenAdService] 광고 표시 시작');
               },
+              onAdClicked: (ad) => AdClickGuard().registerClick('app_open'),
               onAdDismissedFullScreenContent: (ad) {
                 _isShowingAd = false;
                 ad.dispose();
@@ -342,6 +352,13 @@ class AppOpenAdService with WidgetsBindingObserver {
       final bool wasInBackground = _wasInBackground;
       _wasInBackground = false;
 
+      // 외부 페이지(신청 페이지 등)에 다녀온 복귀. 얼마나 머물렀든 이번 한 번은 광고 생략
+      if (wasInBackground && _skipNextResume) {
+        _skipNextResume = false;
+        if (kDebugMode) print('[AppOpenAdService] 외부 페이지 복귀 - 광고 생략');
+        return;
+      }
+
       // 실제 백그라운드 복귀가 아니거나(시스템 시트/권한 팝업),
       // SNS 로그인 등 사용자가 의도한 외부 이동에서 돌아온 경우 광고 표시 안 함
       if (!wasInBackground || _resumeSuppressCount > 0) {
@@ -354,9 +371,30 @@ class AppOpenAdService with WidgetsBindingObserver {
     }
   }
 
+  /// 외부 페이지를 열고, 다음에 앱으로 돌아올 때 한 번은 App Open 광고를 띄우지 않는다.
+  ///
+  /// 브라우저를 여는 작업은 페이지를 띄우자마자 끝나므로 [runWithoutResumeAd]로 감싸면
+  /// 사용자가 페이지를 보는 동안 억제가 풀린다. 그래서 복귀할 때까지 표시를 남겨 둔다.
+  /// [open]이 false를 돌려주면(열지 못함) 표시를 지운다.
+  Future<bool> openExternally(Future<bool> Function() open) async {
+    _skipNextResume = true;
+    var opened = false;
+    try {
+      opened = await open();
+      return opened;
+    } finally {
+      if (!opened) _skipNextResume = false;
+    }
+  }
+
+  /// 다음 복귀 광고를 생략할 상태인지
+  @visibleForTesting
+  bool get skipsNextResume => _skipNextResume;
+
   /// 외부 앱/화면으로 이동했다 돌아오는 작업 동안 App Open 광고를 억제
   ///
-  /// SNS 로그인(카카오톡, Google, Apple), 외부 인증 등 사용자가 의도한 흐름에서
+  /// SNS 로그인(카카오톡, Google, Apple), 외부 인증처럼 돌아온 뒤에 끝나는 작업에 쓴다.
+  /// 브라우저로 페이지만 열 때는 [openExternally]를 쓴다. 사용자가 의도한 흐름에서
   /// 복귀 직후 전면 광고가 노출되는 것을 방지 (UX 및 AdMob App Open 광고 정책 준수)
   Future<T> runWithoutResumeAd<T>(Future<T> Function() action) async {
     _resumeSuppressCount++;

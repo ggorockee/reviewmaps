@@ -1,3 +1,4 @@
+import '../utils/naver_map_link.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
@@ -336,13 +337,11 @@ class CampaignPreviewSheet extends StatelessWidget {
                     onPressed: hasLink
                         ? () async {
                             try {
-                              AdService().logUserAction(
-                                'campaign_outbound_click',
-                                {
-                                  'campaign_id': store.id,
-                                  'platform': store.platform,
-                                },
-                              );
+                              AdService()
+                                  .logUserAction('campaign_outbound_click', {
+                                    'campaign_id': store.id,
+                                    'platform': store.platform,
+                                  });
                             } catch (_) {}
                             await openLink(store.contentLink!);
                           }
@@ -379,10 +378,8 @@ class CampaignPreviewSheet extends StatelessWidget {
                     width: double.infinity,
                     child: OutlinedButton.icon(
                       onPressed: () async {
-                        final encodedTitle = Uri.encodeComponent(store.title);
-                        await openLink(
-                          'https://map.naver.com/p/search/$encodedTitle',
-                        );
+                        // 제목의 [지역/세부지역] 꼬리표·슬래시 때문에 검색이 깨지지 않게 정리 (naver_map_link.dart)
+                        await openLink(naverMapSearchUrl(store.title));
                       },
                       style: OutlinedButton.styleFrom(
                         foregroundColor: Colors.grey.shade800,
@@ -422,8 +419,9 @@ class CampaignPreviewSheet extends StatelessWidget {
   }
 
   Widget _buildLogo(String logoPath) {
-    final String fallback =
-        logoPath.isEmpty ? 'asset/image/logo/default_log.png' : logoPath;
+    final String fallback = logoPath.isEmpty
+        ? 'asset/image/logo/default_log.png'
+        : logoPath;
     return Container(
       width: 40.w,
       height: 40.w,
